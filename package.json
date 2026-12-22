@@ -1,0 +1,32 @@
+{
+  "name": "bigwalk-online",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "node scripts/launch.mjs --check",
+    "predev": "node scripts/launch.mjs --check",
+    "dev": "node --watch server/index.ts --dev",
+    "build": "tsc && vite build",
+    "prestart": "node scripts/launch.mjs --check --prod",
+    "start": "node server/index.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "test:browser": "node test/browser.ts && node test/browser-body.ts && node test/browser-bots.ts && node test/browser-carry.ts && node test/browser-voice.ts && node test/browser-glass.ts && node test/browser-shortcuts.ts"
+  },
+  "dependencies": {
+    "selfsigned": "^5.5.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "puppeteer-core": "^26.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  }
+}

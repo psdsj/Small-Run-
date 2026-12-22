@@ -1,0 +1,73 @@
+// 端到端：第一关。A、B 各在一间，起雾、写字、对面看到、擦掉；语音不通。
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type { Page } from 'puppeteer-core';
+import { launch } from './harness.ts';
+
+const { open, play, idOf, walkTo, shot, run } = await launch(3979);
+const ev = <T>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
+const aim = (p: Page, x: number, y: number, z: number) => ev(p, `(() => { const g = __game, v = g.session.views.get(g.session.id), dx = ${x} - v.x, dz = ${z} - v.z;
+  g.input.yaw = Math.atan2(-dx, -dz); g.input.pitch = Math.atan2(${y} - v.y - 1.35, Math.hypot(dx, dz)); })()`);
+const grab = async (p: Page, id: number) => {
+  const b = await ev<{ x: number; y: number; z: number }>(p, `(({x,y,z})=>({x,y,z}))(__game.session.props.get(${id}))`);
+  await aim(p, b.x, b.y, b.z); await sleep(100); await p.mouse.click(400, 300, { delay: 60 }); await sleep(300);
+  assert.equal(await ev(p, '__game.session.views.get(__game.session.id).holding'), -id);
+};
+const putDown = async (p: Page) => { await p.mouse.click(400, 300, { button: 'right', delay: 60 }); await sleep(200); };
+const ink = (p: Page) => ev<number>(p, '__game.glass.pane.ink.reduce((n, v) => n + (v > 128), 0)');
+
+await run(async () => {
+  const A = await open('阿岩');
+  await A.click('#create'); await play(A);
+  const code = await A.$eval('#room-code', (e) => e.textContent);
+  const B = await open('小波', `?room=${code}`);
+  await B.click('#join'); await play(B);
+  const b = await idOf(B);
+  await A.waitForFunction(`__game.voice.stats(${b})?.gain > 0.3`, { timeout: 8000 });
+
+  await Promise.all([[A, -1], [B, 1]].map(async ([page, s]) => {
+    const p = page as Page, side = s as number;
+    await walkTo(p, side * 3, 15.5, 0.3);
+    if (p === A) { await aim(p, 0, 2.5, 21); await sleep(150); await shot(p, '18-rooms-outside'); }
+    if (p === A) { // 从转门口拍到门里
+      await walkTo(p, side * 3, 17.4, 0.2); await aim(p, -3, 2.3, 19); await sleep(200); await shot(p, '23-turnstile');
+      await p.keyboard.down('w'); await sleep(550); await shot(p, '24-turnstile-inside'); await p.keyboard.up('w');
+    }
+    await walkTo(p, side * 3, 19.6); await sleep(400);
+    await grab(p, p === A ? 14 : 16);
+    await walkTo(p, side * 0.7, 21, 0.2);
+    await aim(p, 0, 2.3, 21);
+  }));
+  const t0 = performance.now();
+  await sleep(2200); await shot(A, '19-fogging');
+  await A.waitForFunction('__game.glass.pane.ready', { timeout: 8000 });
+  console.log(`就位后 ${((performance.now() - t0) / 1000).toFixed(1)} 秒可书写`);
+  assert.ok(await ev<number>(A, `__game.voice.stats(${b}).gain`) < 0.001, '应完全隔音');
+
+  await putDown(A); await putDown(B);
+  await walkTo(A, -0.95, 21, 0.15);
+  // 写 "R7"：不对称，能看出对面是镜像
+  const strokes = [[[20.5, 1.9], [20.5, 2.5], [20.75, 2.4], [20.5, 2.2], [20.78, 1.9]], [[21.05, 2.5], [21.4, 2.5], [21.15, 1.9]]];
+  for (const line of strokes) {
+    await aim(A, -0.05, line[0][1], line[0][0]); await sleep(60);
+    await A.mouse.down(); await sleep(60);
+    for (let i = 1; i < line.length; i++) for (let k = 1; k <= 8; k++) {
+      const [p, q] = [line[i - 1], line[i]];
+      await aim(A, -0.05, p[1] + (q[1] - p[1]) * k / 8, p[0] + (q[0] - p[0]) * k / 8); await sleep(18);
+    }
+    if (line === strokes[1]) await shot(A, '20-writing');
+    await A.mouse.up(); await sleep(60);
+  }
+  await walkTo(B, 1.4, 21, 0.2); await aim(B, 0, 2.2, 21); await sleep(250);
+  await shot(B, '21-mirrored');
+  const wrote = await ink(B);
+  assert.ok(wrote > 300, `对面只看到 ${wrote} 格`);
+  assert.equal(await ink(A), wrote);
+
+  await walkTo(A, -3, 22.2, 0.2); await grab(A, 15);
+  await walkTo(A, -0.9, 21, 0.2);
+  await aim(A, -0.05, 2.45, 20.4); await A.mouse.down();
+  for (const y of [2.45, 2.2, 1.95]) for (let z = 20.4; z < 21.55; z += 0.06) { await aim(A, -0.05, y, z); await sleep(18); }
+  await shot(A, '22-wiping'); await A.mouse.up(); await sleep(200);
+  assert.ok(await ink(B) < wrote * 0.05, `擦完还剩 ${await ink(B)} / ${wrote}`);
+});

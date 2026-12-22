@@ -1,0 +1,405 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
+import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke } from '../shared/glass.ts';
+import { DAY_MINUTES, DOOR, type PropKind, roomAt, terrainHeight, turnstileAt } from '../shared/level.ts';
+import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, WINDUP } from '../shared/interact.ts';
+import { Btn, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/sim.ts';
+import { type Bot, createBots } from './bots.ts';
+import { createProps, type LiveProp, placeProp, stepProp } from './props.ts';
+
+const RESUME_MS = 60_000;      // 断线后保留角色多久
+const EMPTY_ROOM_MS = 120_000; // 空房间保留多久
+const MAX_QUEUE = 20;          // 积压超过此数的旧指令直接丢弃，避免延迟越积越高
+const CHAT_INTERVAL_MS = 300;
+const FILM_EVERY = 6;          // 每 6 个 tick 发一次起雾程度 = 10Hz
+const CUSHION = 3;             // 指令断流后先攒够这么多再继续，之后就能吸收同等程度的网络抖动
+const CUSHION_WAIT = 4;        // 但最多等这么多 tick
+const CUSHION_MAX = 8;         // 积压超过此数就两倍速消化
+const TRIM_EVERY = 60;         // 每这么多 tick 检查一次：缓冲始终用不完就缩短，免得延迟只增不减
+const STARVE_TICKS = 15;       // 这么久没收到指令（切后台等）就按"无输入"继续模拟
+
+interface Player {
+  id: number; token: string; name: string; color: number;
+  ws: WebSocket | null; leftAt: number;
+  bot: Bot | null;   // 模拟玩家没有 ws，指令由它自己产生
+  state: PlayerState; last: Command; queue: Command[];
+  budget: number; starved: number;
+  wait: number;      // 还可以再等几个 tick 来攒缓冲；0 = 正常消化
+  spare: number;     // 本检查周期内队列最短时的长度
+  talking: boolean;  // 正按着对讲机的通话键
+  dropTicks: number; // 丢弃键已按住多久；0 = 未按
+  chatAt: number;
+  touch: [number, number] | null; // 手指或布上一刻在玻璃上的位置（毫米）
+}
+
+export const send = (ws: WebSocket, msg: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
+/** 跨网络部署时需要 STUN/TURN，例如 ICE_SERVERS='[{"urls":"stun:example.com"}]'；局域网不需要。 */
+const ICE: unknown[] = JSON.parse(process.env.ICE_SERVERS ?? '[]');
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+
+export class Room {
+  readonly code: string;
+  emptySince = performance.now();
+  private players = new Map<number, Player>();
+  private world = new Map<number, PlayerState>(); // 只含在线玩家和模拟玩家
+  private props = createProps();
+  private pane = new Pane();
+  private strokes: Stroke[] = [];                  // 尚未发出的笔画
+  private filmSent = '';
+  private speaker = 0;                             // 正占用对讲机频道的玩家（半双工）
+  private born = performance.now();
+  private tickNo = 0;
+  private botsAt = -Infinity;
+
+  constructor(code: string) { this.code = code; }
+
+  /** 加入或凭 token 恢复。房间满员返回 null。 */
+  join(ws: WebSocket, name: string, color: number, token: string | null, invite: string | null = null): number | null {
+    let p = token ? [...this.players.values()].find((q) => q.token === token) : undefined;
+    if (p) {
+      if (p.ws) { const old = p.ws; p.ws = null; send(old, { t: 'error', code: 'replaced' }); old.close(); }
+    } else {
+      if (!this.makeRoom()) return null;
+      p = this.create(name, color);
+    }
+    if (!this.world.has(p.id) && !this.makeRoom()) return null; // 断线期间位置可能被占了
+    p.ws = ws; p.name = name; p.color = color;
+    p.queue = []; p.last.seq = 0; p.starved = 0; p.wait = 0; p.spare = Infinity;
+    this.world.set(p.id, p.state);
+    send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite });
+    send(ws, { t: 'pane', ink: packInk(this.pane.ink) });
+    this.filmSent = ''; // 让新来的人也收到当前的雾
+    this.sendRoster();
+    return p.id;
+  }
+
+  private create(name: string, color: number, bot: Bot | null = null): Player {
+    let id = 1;
+    while (this.players.has(id)) id++;
+    const p: Player = {
+      id, token: randomBytes(16).toString('hex'), name, color, ws: null, leftAt: 0, bot, state: createState(id),
+      last: { seq: 0, buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }, queue: [], budget: 0, starved: 0, wait: 0, spare: Infinity, dropTicks: 0, talking: false, chatAt: -Infinity, touch: null,
+    };
+    this.players.set(id, p);
+    return p;
+  }
+
+  private get humans() { return [...this.players.values()].filter((p) => p.ws); }
+
+  /** 还有空位吗？满了就让最后一个模拟玩家离开。 */
+  private makeRoom() {
+    if (this.world.size < MAX_PLAYERS) return true;
+    const bot = [...this.players.values()].findLast((p) => p.bot);
+    if (bot) this.removeBot(bot);
+    return !!bot;
+  }
+
+  private setBots(on: boolean) {
+    const now = performance.now(), bots = [...this.players.values()].filter((p) => p.bot);
+    if (now - this.botsAt < 500 || on === bots.length > 0) return;
+    this.botsAt = now;
+    if (!on) for (const p of bots) this.removeBot(p);
+    else for (const bot of createBots().slice(0, MAX_PLAYERS - this.world.size)) {
+      const p = this.create(bot.name, bot.color, bot);
+      bot.spawn(p.state);
+      this.world.set(p.id, p.state);
+    }
+    this.sendRoster();
+  }
+
+  private removeBot(p: Player) {
+    this.detach(p);
+    this.players.delete(p.id);
+  }
+
+  /** 离场：松开手里的，也从别人手里脱开 */
+  private detach(p: Player) {
+    this.release(p, 0);
+    const holder = this.players.get(p.state.held);
+    if (holder) this.release(holder, 0);
+    this.world.delete(p.id);
+  }
+
+  leave(id: number, ws: WebSocket) {
+    const p = this.players.get(id);
+    if (!p || p.ws !== ws) return; // 已被新连接接管
+    p.ws = null; p.leftAt = performance.now(); p.queue = [];
+    this.detach(p);
+    if (!this.humans.length) this.emptySince = p.leftAt;
+    this.sendRoster();
+  }
+
+  receive(id: number, ws: WebSocket, msg: ClientMsg) {
+    const p = this.players.get(id);
+    if (!p || p.ws !== ws) return;
+    if (msg.t === 'rtc') { // 语音连接的协商消息，原样转交
+      const to = this.players.get(msg.to)?.ws;
+      if (to && typeof msg.data === 'object') send(to, { t: 'rtc', from: id, data: msg.data });
+      return;
+    }
+    if (msg.t === 'chat') return this.chat(p, msg.text);
+    if (msg.t === 'bots') return this.setBots(msg.on === true);
+    if (msg.t !== 'c' || !Array.isArray(msg.c)) return;
+    for (const w of msg.c.slice(0, 60)) {
+      const c = unpackCommand(w);
+      if (c && c.seq > (p.queue.at(-1)?.seq ?? p.last.seq)) p.queue.push(c);
+    }
+    if (p.queue.length > MAX_QUEUE) p.queue.splice(0, p.queue.length - MAX_QUEUE);
+  }
+
+  private chat(p: Player, raw: unknown) {
+    const now = performance.now(), text = typeof raw === 'string' ? [...raw.replace(/\p{C}/gu, '').trim()].slice(0, MAX_CHAT).join('') : '';
+    if (!text || now - p.chatAt < CHAT_INTERVAL_MS) return;
+    p.chatAt = now;
+    // 隔音房间内外也收不到彼此的文字，否则隔着玻璃就能看到气泡
+    const here = roomAt(p.state.x, p.state.y, p.state.z);
+    for (const q of this.players.values()) if (q.ws && roomAt(q.state.x, q.state.y, q.state.z) === here) send(q.ws, { t: 'chat', id: p.id, text });
+  }
+
+  expired(now: number) { return !this.humans.length && now - this.emptySince > EMPTY_ROOM_MS; }
+
+  /** now：这个 tick 按计划应发生的时刻。定时器不准，一次可能补跑几个 tick，不能用实际时刻给快照计时。 */
+  tick(now = performance.now()) {
+    const { humans } = this;
+    if (!humans.length) return;
+    const scene = { humans, props: this.props };
+    for (const p of this.players.values()) {
+      if (p.bot) { this.stepBot(p, p.bot, scene); continue; }
+      if (!p.ws) {
+        if (performance.now() - p.leftAt > RESUME_MS) this.players.delete(p.id);
+        continue;
+      }
+      // 每 tick 只发放略多于 1 步的预算：允许网络抖动后追赶，但无法靠多发指令加速
+      p.budget = Math.min(p.budget + 1.02, MAX_QUEUE);
+      p.starved = p.queue.length ? 0 : p.starved + 1;
+      for (let n = this.due(p); n > 0 && p.queue.length && p.budget >= 1; n--) this.step(p, p.queue.shift()!);
+      if (p.starved > STARVE_TICKS && p.budget >= 1) this.step(p, { ...p.last, mx: 0, mz: 0, buttons: p.last.buttons & ~(Btn.Jump | Btn.Use) });
+    }
+    for (const s of this.world.values()) if (!s.held) this.placeCarried(s);
+    for (const b of this.props) if (!b.holder) stepProp(b, this.world.values());
+    this.pane.step(this.sourceOf('kettle'), this.sourceOf('ice'));
+    if (++this.tickNo % SNAPSHOT_EVERY === 0) this.sendSnapshots(now);
+    if (this.tickNo % FILM_EVERY === 0) this.sendFilm();
+  }
+
+  private stepBot(p: Player, bot: Bot, scene: { humans: Player[]; props: LiveProp[] }) {
+    this.step(p, bot.think(p.state, scene));
+    if (!bot.say) return;
+    for (const q of scene.humans) if (Math.hypot(q.state.x - p.state.x, q.state.z - p.state.z) < 25) send(q.ws!, { t: 'chat', id: p.id, text: bot.say });
+    bot.say = null;
+  }
+
+  /** 本 tick 执行几条指令。指令成批到达，要匀速执行，否则别人看到的动作会一顿一顿。 */
+  private due(p: Player) {
+    const n = p.queue.length;
+    if (!n) { p.wait = CUSHION_WAIT; p.spare = 0; return 0; }
+    if (p.wait && n < CUSHION) { p.wait--; return 0; }
+    p.wait = 0;
+    p.spare = Math.min(p.spare, n - 1);
+    let count = n > CUSHION_MAX ? 2 : 1;
+    if (this.tickNo % TRIM_EVERY === 0) {
+      if (p.spare >= CUSHION) count = 2;
+      p.spare = Infinity;
+    }
+    return count;
+  }
+
+  /** 转门不让带东西：手里的物品或队友留在来的那一侧、门的旁边。from：这一步之前的 z */
+  private checkTurnstile(p: Player, from: number) {
+    const s = p.state, door = s.holding && !s.held ? turnstileAt(s.x, s.y, s.z) : 0;
+    if (!door) return;
+    const target = s.holding, out = from < DOOR.z ? -1 : 1, toward = -Math.sign(door); // 放在两扇门之间的那片空地
+    this.release(p, 0);
+    if (target < 0) {
+      const b = this.props[-target - 1];
+      Object.assign(b, { x: door + toward * (DOOR.hx + 0.3 + b.r), y: s.y + b.r + 0.7, z: DOOR.z + out * (0.35 + b.r), vx: 0, vy: 1, vz: out * 0.8, asleep: false });
+    } else {
+      const o = this.world.get(target);
+      if (!o) return;
+      const x = door + toward * (DOOR.hx + 0.5), z = DOOR.z + out * 0.6;
+      Object.assign(o, { x, y: Math.max(s.y, terrainHeight(x, z)), z, vx: 0, vy: 0, vz: 0 });
+    }
+  }
+
+  /** 拿在手里、靠近玻璃的道具才起作用。 */
+  private sourceOf(kind: PropKind) {
+    const b = this.props.find((q) => q.spawn.kind === kind && q.holder);
+    return b ? sourceAt(b) : null;
+  }
+
+  /** 空手按住左键书写，拿着布则擦拭。 */
+  private touchGlass(p: Player, cmd: Command) {
+    const s = p.state, cloth = s.holding < 0 && this.props[-s.holding - 1].spawn.kind === 'cloth';
+    const able = cmd.buttons & Btn.Use && !s.daze && (!s.holding || cloth);
+    const hit = able ? glassHit({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch) : null;
+    if (!hit || (!cloth && !this.pane.canWrite(hit.u, hit.v))) { p.touch = null; return; }
+    const at: [number, number] = [Math.round(hit.u * 1000), Math.round(hit.v * 1000)], from = p.touch ?? at;
+    if (p.touch && !cloth && Math.hypot(at[0] - from[0], at[1] - from[1]) < 3) return; // 手没动
+    const stroke: Stroke = [...from, ...at, cloth ? CLOTH : FINGER];
+    this.pane.apply(stroke);
+    if (!p.touch || from[0] !== at[0] || from[1] !== at[1]) this.strokes.push(stroke);
+    p.touch = at;
+  }
+
+  private step(p: Player, cmd: Command) {
+    const before = p.last.buttons, pressed = (b: number) => (cmd.buttons & ~before & b) !== 0;
+    p.budget--;
+    p.last = cmd;
+    if (p.state.held && pressed(Btn.Jump)) { // 跳一下就能挣脱
+      this.release(this.players.get(p.state.held)!, 0);
+      p.state.vy = 3;
+    }
+    if (!p.state.daze) this.interact(p, cmd, pressed);
+    const s = p.state, { x, y, z } = s, h = s.h;
+    stepPlayer(s, cmd, this.world);
+    this.checkTurnstile(p, z);
+    this.touchGlass(p, cmd);
+    if (s.daze && s.holding) this.release(p, 0); // 摔晕了会松手
+    // 头顶高度的变化（含蹲起）也要传给上面的人；重生瞬移除外
+    const dx = s.x - x, dy = s.y + s.h - y - h, dz = s.z - z;
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 2) carryRiders(s, dx, dy, dz, this.world);
+  }
+
+  private interact(p: Player, cmd: Command, pressed: (b: number) => boolean) {
+    const s = p.state;
+    if (pressed(Btn.Use) && s.holding < 0) this.useTool(p);
+    else if (pressed(Btn.Use) && !s.holding && (!p.bot || p.bot.grabs)) this.grab(p, pickTarget(s, cmd.yaw, cmd.pitch, this.world.values(), this.props));
+    if (!(cmd.buttons & Btn.Use)) this.stopTalking(p);
+    if (pressed(Btn.Drop) && s.holding) p.dropTicks = 1;
+    else if (p.dropTicks && cmd.buttons & Btn.Drop) p.dropTicks++;
+    else if (p.dropTicks) this.release(p, Math.min(1, p.dropTicks / TICK / WINDUP));
+  }
+
+  private useTool(p: Player) {
+    const prop = this.props[-p.state.holding - 1];
+    if (prop.spawn.kind === 'torch') prop.on = !prop.on;
+    if (prop.spawn.kind === 'radio' && !this.speaker) { this.speaker = p.id; p.talking = prop.on = true; }
+  }
+
+  private stopTalking(p: Player) {
+    if (!p.talking) return;
+    p.talking = false; this.speaker = 0;
+    const prop = this.props[-p.state.holding - 1];
+    if (prop) prop.on = false;
+  }
+
+  private grab(p: Player, target: number) {
+    if (target < 0) {
+      const b = this.props[-target - 1], owner = this.players.get(b.holder);
+      if (owner) this.release(owner, 0); // 从别人手里抢过来
+      b.holder = p.id;
+    } else if (target > 0) {
+      const t = this.world.get(target)!, owner = this.players.get(t.held);
+      if (isAbove(p.state, target, this.world)) return; // 不能抱起正托着自己的人
+      if (owner) this.release(owner, 0);
+      t.held = p.id; t.ride = 0;
+    } else return;
+    p.state.holding = target;
+  }
+
+  /** 松手。power 0 = 轻放，1 = 全力扔出（只对物品有效，队友一律放到身前）。 */
+  private release(p: Player, power: number) {
+    const s = p.state, target = s.holding, { yaw, pitch } = p.last;
+    p.dropTicks = 0;
+    this.stopTalking(p);
+    if (!target) return;
+    if (target > 0) {
+      const o = this.world.get(target);
+      if (o) {
+        o.held = 0; o.vx = s.vx; o.vy = 0; o.vz = s.vz;
+        for (let i = 0; i < 4; i++) slide(o, -Math.sin(yaw) * RADIUS * 0.6, -Math.cos(yaw) * RADIUS * 0.6); // 分步走，不会放到墙的另一边
+      }
+    } else {
+      const b = this.props[-target - 1];
+      const canKick = s.grounded && !s.held && !s.daze && !isSwimming(s) && !(p.last.buttons & Btn.Sit);
+      const how: Launch = s.lift > 0.5 ? 'throw' : power * WINDUP >= LONG_PRESS && canKick ? 'kick' : 'lob';
+      if (how === 'kick') { // 从脚前踢出
+        placeProp(b, s, { x: s.x - Math.sin(yaw) * (0.35 + b.r), y: s.y + b.r + 0.08, z: s.z - Math.cos(yaw) * (0.35 + b.r) });
+      }
+      const v = launchVelocity(how, power, yaw, pitch);
+      b.holder = 0; b.yaw = yaw;
+      b.vx = s.vx + v.x; b.vy = Math.max(0, s.vy) + v.y; b.vz = s.vz + v.z;
+    }
+    s.holding = 0; s.lift = 0;
+  }
+
+  /** 把 carrier 抱着的东西放到位；被抱的人自己也可能抱着别人，所以递归。 */
+  private placeCarried(carrier: PlayerState) {
+    const { holding } = carrier;
+    if (!holding) return;
+    const c = { ...carrier, yaw: this.players.get(carrier.id)!.last.yaw };
+    if (holding < 0) {
+      const b = this.props[-holding - 1];
+      b.yaw = c.yaw;
+      return placeProp(b, carrier, carryPoint(c, b.r, b.spawn.kind !== 'ball'));
+    }
+    const s = this.world.get(holding)!, { x, y, z } = s, to = carryPoint(c, 0);
+    // 从搬运者的位置滑向目标点，碰到墙就停，所以不会被塞进墙里
+    // 先按搬运者头顶的天花板压低，否则头会卡进屋顶，再被横着挤出房间
+    s.x = carrier.x; s.z = carrier.z; s.y = carrier.y;
+    s.y = Math.max(carrier.y, Math.min(to.y, ceiling(s) - s.h));
+    for (let i = 0; i < 4; i++) slide(s, (to.x - carrier.x) / 4, (to.z - carrier.z) / 4);
+    s.y = Math.max(carrier.y, Math.min(s.y, ceiling(s) - s.h));
+    carryRiders(s, s.x - x, s.y - y, s.z - z, this.world);
+    this.placeCarried(s);
+  }
+
+  private sendSnapshots(now: number) {
+    const wire: WirePlayer[] = [];
+    for (const [id, s] of this.world) {
+      const { yaw, pitch, buttons } = this.players.get(id)!.last;
+      wire.push([id, r3(s.x), r3(s.y), r3(s.z), r3(yaw), r3(pitch), r3(s.h), buttons, s.grounded ? 1 : 0, s.ride, s.held, s.holding, r3(s.lift)]);
+    }
+    const props = this.props.map((b): WireProp => [b.id, r3(b.x), r3(b.y), r3(b.z), b.holder, r3(b.yaw), b.on ? 1 : 0]);
+    const fixed = process.env.TIME_OF_DAY; // 调试：固定在某个时刻
+    const day = fixed ? Number(fixed) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;
+    const time = r3(now);
+    if (this.strokes.length) this.broadcast({ t: 'ink', s: this.strokes.splice(0) });
+    for (const p of this.humans) {
+      send(p.ws!, { t: 's', time, ack: p.last.seq, you: p.state, p: wire, b: props, day });
+    }
+  }
+
+  private broadcast(msg: ServerMsg) { for (const p of this.humans) send(p.ws!, msg); }
+
+  private sendFilm() {
+    const { ready, heat, cold } = this.pane, r2 = (v: number) => Math.round(v * 100) / 100;
+    const msg: ServerMsg = { t: 'film', film: packFilm(this.pane.film), ready, heat: r2(heat), cold: r2(cold) }, key = JSON.stringify(msg);
+    if (key !== this.filmSent) this.broadcast(msg);
+    this.filmSent = key;
+  }
+
+  private sendRoster() {
+    const online = [...this.players.values()].filter((p) => p.ws || p.bot);
+    const msg: ServerMsg = { t: 'roster', players: online.map(({ id, name, color, bot }) => ({ id, name, color, ...(bot && { bot: true as const }) })) };
+    for (const p of this.humans) send(p.ws!, msg);
+  }
+}
+
+export class Rooms {
+  private rooms = new Map<string, Room>();
+
+  create(): Room {
+    const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+    let code: string;
+    do code = Array.from({ length: 4 }, () => letters[randomInt(letters.length)]).join(''); while (this.rooms.has(code));
+    const room = new Room(code);
+    this.rooms.set(code, room);
+    return room;
+  }
+
+  get(code: string) { return this.rooms.get(code.toUpperCase()); }
+
+  tick(now: number) {
+    for (const room of this.rooms.values()) {
+      room.tick(now);
+      if (room.expired(now)) this.rooms.delete(room.code);
+    }
+  }
+}
+
+export function cleanProfile(name: unknown, color: unknown) {
+  const n = typeof name === 'string' ? [...name.replace(/\p{C}/gu, '').trim()].slice(0, 12).join('') : '';
+  return { name: n || '无名旅人', color: Number.isInteger(color) && COLORS[color as number] ? (color as number) : 0 };
+}

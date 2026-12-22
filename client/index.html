@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BigWalk Online</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='21' r='10' fill='%233d6fb6'/><circle cx='16' cy='9' r='7' fill='%23e4572e'/></svg>">
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="hud" hidden>
+    <div id="crosshair"></div>
+    <div id="room">房间 <b id="room-code"></b><button id="copy" type="button">复制邀请链接</button></div>
+    <ul id="roster"></ul>
+    <pre id="debug" hidden></pre>
+    <div id="banner" hidden></div>
+    <div id="mic"></div>
+    <div id="windup" hidden></div>
+    <div id="hint"></div>
+    <div id="view-hint"></div>
+    <div id="arms"></div>
+    <div id="said" hidden></div>
+    <input id="chat" autocomplete="off" placeholder="说点什么，回车发送" aria-label="文字聊天" hidden>
+  </div>
+
+  <div id="lobby" class="overlay">
+    <form class="panel" id="join-form">
+      <h1>一起走走</h1>
+      <p>和朋友走进同一座小岛，最多 12 人。</p>
+      <label>名字<input id="name" maxlength="12" autocomplete="off" placeholder="无名旅人"></label>
+      <fieldset id="colors"><legend>颜色</legend></fieldset>
+      <button id="create" type="button" class="primary">创建房间</button>
+      <div class="join">
+        <input id="code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="房间码" aria-label="房间码">
+        <button id="join" type="submit">加入</button>
+      </div>
+      <p id="error" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="pause" class="overlay" hidden>
+    <div class="panel">
+      <button id="resume" type="button" class="primary">点击继续</button>
+      <table>
+        <tr><th></th><th>键鼠</th><th>手柄</th></tr>
+        <tr><td>移动</td><td>W A S D</td><td>左摇杆</td></tr>
+        <tr><td>奔跑</td><td>Shift（轻点锁定）</td><td>L3</td></tr>
+        <tr><td>跳跃</td><td>空格</td><td>A / ✕</td></tr>
+        <tr><td>蹲下</td><td>左 Ctrl（或 C）</td><td>B / ○</td></tr>
+        <tr><td>坐下</td><td>Z</td><td>R3</td></tr>
+        <tr><td>举左手 / 右手</td><td>Q / E</td><td>LT / RT</td></tr>
+        <tr><td>抓取、使用 · 伸左手</td><td>鼠标左键</td><td>LB / L1</td></tr>
+        <tr><td>放下、踢、投 · 伸右手</td><td>鼠标右键</td><td>RB / R1</td></tr>
+        <tr><td>第三人称（滚轮缩放）</td><td>T</td><td>十字键上</td></tr>
+        <tr><td>环绕预览人物动作</td><td>R</td><td>十字键下</td></tr>
+        <tr><td>放入 / 移走模拟玩家</td><td>B</td><td></td></tr>
+        <tr><td>麦克风开关</td><td>V</td><td>Y / △</td></tr>
+        <tr><td>文字聊天</td><td>Enter</td><td>View / 触摸板</td></tr>
+        <tr><td>菜单</td><td>Esc</td><td>Start</td></tr>
+      </table>
+      <p class="note">球和队友都能抓，别人手里的也能抢。右键轻点是放下，长按再松开是踢出去；先按 Q 或 E 举过头顶，长按就变成抛投。手电按左键开关，对讲机按住左键说话。举手按住 2 秒会锁定，再按一次放下。被抱着时按跳跃挣脱。玻璃起雾后，空手对着它按住左键写画，拿着布按住左键擦掉。</p>
+      <p class="note" id="edge-note" hidden>按住右键拖动触发了 Edge 鼠标手势？网页无法关闭它，请在 Edge 设置 → 外观里关闭“鼠标手势”，或把本站加入它的阻止列表。</p>
+      <button id="bots" type="button">放入模拟玩家</button>
+      <button id="leave" type="button">离开房间</button>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

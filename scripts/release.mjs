@@ -1,5 +1,5 @@
 // 把 dev 发布到 main：node scripts/release.mjs ["说明"]
-// 合并 dev，去掉只属于 dev 的文件和 README 段落，关闭测试功能，测试通过后在 main 上提交。不推送。
+// 合并 dev，去掉只属于 dev 的文件，关闭测试功能，测试通过后在 main 上提交。不推送。
 // 在单独的目录里进行，不影响当前分支和正在运行的服务器；中途失败时 main 保持原样。
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -17,16 +17,11 @@ const edit = (file, change) => { const path = join(work, file); writeFileSync(pa
 if (git(root, 'status', '--porcelain')) { console.error('还有未提交的改动，请先提交到 dev。'); process.exit(1); }
 git(root, 'worktree', 'add', work, 'main');
 try {
-  try { git(work, 'merge', '--no-ff', '--no-commit', 'dev'); } catch { /* 下面处理 README 和已删文档的冲突，其余的再报错 */ }
+  try { git(work, 'merge', '--no-ff', '--no-commit', 'dev'); } catch { /* 下面处理已删文档等冲突，其余的再报错 */ }
   git(work, 'rm', '-rfq', '--ignore-unmatch', ...DEV_ONLY);
-  git(work, 'checkout', 'dev', '--', 'README.md', 'shared/flags.ts'); // 这两个文件总是由 dev 的版本生成
-  edit('README.md', (s) => {
-    const out = s.replace(/<!-- dev -->\n[\s\S]*?<!-- \/dev -->\n/g, '').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
-    if (/<!-- \/?dev -->/.test(out)) throw new Error('README.md 里的 <!-- dev --> 标记不成对');
-    const bad = DEV_ONLY.find((f) => out.includes(f));
-    if (bad) throw new Error(`README.md 在标记之外提到了 ${bad}，它不在 main 分支`);
-    return out;
-  });
+  git(work, 'checkout', 'dev', '--', 'README.md', 'shared/flags.ts'); // 这两个文件总是以 dev 的版本为准
+  const mention = DEV_ONLY.find((f) => readFileSync(join(work, 'README.md'), 'utf8').includes(f));
+  if (mention) throw new Error(`README.md 提到了 ${mention}，它不在 main 分支`);
   edit('shared/flags.ts', (s) => {
     if (!s.includes('DEV_TOOLS: boolean = true')) throw new Error('dev 分支的 DEV_TOOLS 应为 true');
     return s.replace('DEV_TOOLS: boolean = true', 'DEV_TOOLS: boolean = false');

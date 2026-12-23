@@ -4,7 +4,7 @@
 TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 本文件写给改代码的人和 AI：玩法与美术的方向、不能破坏的规则、代码在哪。
-怎么运行和操作见 [README.md](README.md)；怎么加关卡、物品、机制、环境见 [docs/architecture.md](docs/architecture.md)。
+怎么启动和操作见 [README.md](README.md)；开发命令、与原版的对应关系、联机原理见 [docs/development.md](docs/development.md)；怎么加关卡、物品、机制、环境见 [docs/architecture.md](docs/architecture.md)。
 
 ## 核心玩法
 
@@ -32,7 +32,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 - 用颜色表达玩法：同一关里不同的一方用冷暖色区分，例如 A 房橙、B 房蓝。
 - 能互动的东西要比环境鲜艳，远处也看得出来。
-- 外部素材只用 CC0，并在 README 注明来源。
+- 外部素材只用 CC0，并在 `docs/development.md` 注明来源。
 - 新画面要在低、中、高三档画质下都能看。
 
 ## 不能破坏的规则
@@ -67,4 +67,4 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 - `npx tsc` 和 `npm test` 必须通过。
 - 改了画面、操作或联机，再跑 `npm run test:browser`，并查看 `test/shots` 里的截图。
 - 设计和约束文档只放在 `dev` 分支。发布到 `main` 用 `node scripts/release.mjs`，不要手动合并。
-- 玩家看得到的变化更新 README；关卡规则更新 `docs/levels/`；目录或接口变了更新本文件和 `docs/architecture.md`。
+- README 只写游戏简介、启动和操作，这些变了才更新，其余写进 `docs/`；关卡规则更新 `docs/levels/`；目录或接口变了更新本文件和 `docs/architecture.md`。

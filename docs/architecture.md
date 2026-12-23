@@ -81,7 +81,7 @@ git push origin main
 脚本在单独的目录里合并 `dev`，去掉只属于 `dev` 的内容，关闭 `DEV_TOOLS`，检查类型和测试，全部通过才在 `main` 上提交。
 
 - `main` 只有游戏本身、启动器、测试和玩家看的 README。设计与约束文档（`AGENTS.md`、`CLAUDE.md`、`docs/`、`design-draft/`）只在 `dev`，清单在脚本开头的 `DEV_ONLY`。
-- README 只在 `dev` 上改。只给开发者看的段落放在 `<!-- dev -->` 和 `<!-- /dev -->` 之间，两个标记各占一行，发布时会去掉。
+- README 只写游戏简介、启动和操作，两个分支相同，只在 `dev` 上改。不要在里面提到只属于 `dev` 的文件，否则发布会报错。
 - 不要手动把 `dev` 合并进 `main`：文档会跟着进去，或者产生冲突。
 - **不要把 `main` 合并进 `dev`**，否则 `dev` 的文档会被删掉、开关会被关掉。在 `main` 上做的紧急修复，用 `git cherry-pick` 带回 `dev`。
 - 开关与分支不符时，`test/flags.test.ts` 会失败。它还检查打包出的网页和服务器：新增测试功能时，把一段它独有的界面文字加进那份清单。
@@ -103,7 +103,7 @@ git push origin main
 浏览器测试对时间敏感，要逐个跑。同时开几组会抢 CPU，出现与代码无关的失败。
 
 开发模式下，浏览器控制台里的 `__game` 可以读取内部状态，例如 `__game.levels[0]` 是第一关的画面对象。
-`?lag=` 和 `TIME_OF_DAY` 见 README 的“测试功能”。
+`?lag=` 和 `TIME_OF_DAY` 见 [开发与参考](development.md#测试功能)。
 
 ## 尚未拆开的地方
 

@@ -1,4 +1,4 @@
-import { type ClientMsg, type ErrorCode, PROTOCOL_VERSION, type ServerMsg } from '../../shared/protocol.ts';
+import { type ClientMsg, type ErrorCode, PROTOCOL_VERSION, type ServerMsg } from '../../../shared/protocol.ts';
 
 export interface Profile { name: string; color: number }
 export interface NetEvents {

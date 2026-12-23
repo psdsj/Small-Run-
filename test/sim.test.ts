@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GROUND, solids, terrainHeight } from '../shared/level.ts';
-import { arrival, environments } from '../shared/terrain.ts';
-import { Btn, type Command, CROUCH_H, carryRiders, createState, isSwimming, type PlayerState, RADIUS, STAND_H, stepPlayer, TICK } from '../shared/sim.ts';
+import { solids } from '../shared/world/map.ts';
+import { GROUND, terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
+import { Btn, type Command, CROUCH_H, carryRiders, createState, isSwimming, type PlayerState, RADIUS, STAND_H, stepPlayer, TICK } from '../shared/player/sim.ts';
 
 const put = (id: number, x: number, y: number, z: number) => Object.assign(createState(id), { x, y, z });
 const world = (...ps: PlayerState[]) => new Map(ps.map((p) => [p.id, p]));

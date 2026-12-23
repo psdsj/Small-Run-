@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { environments, terrainHeight } from '../shared/terrain.ts';
+import { environments, terrainHeight } from '../shared/world/terrain.ts';
 import { launch } from './harness.ts';
 
 const only = process.argv[2];

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
-import { carryPoint, LONG_PRESS, WINDUP } from '../../shared/interact.ts';
-import { probe, solidsNear, terrainHeight, WATER } from '../../shared/level.ts';
-import { Btn, CROUCH_H, DAZE_FALL, DAZE_TIME, eyeHeight, isSwimming, STAND_H } from '../../shared/sim.ts';
+import { carryPoint, LONG_PRESS, WINDUP } from '../../../shared/player/interact.ts';
+import { solidsNear } from '../../../shared/world/map.ts';
+import { probe } from '../../../shared/world/solid.ts';
+import { terrainHeight, WATER } from '../../../shared/world/terrain.ts';
+import { Btn, CROUCH_H, DAZE_FALL, DAZE_TIME, eyeHeight, isSwimming, STAND_H } from '../../../shared/player/sim.ts';
 import * as P from './poses.ts';
-import { isSitting, stopAtGlass, touching, type View } from './session.ts';
+import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
+import { isSitting, type View } from '../net/session.ts';
 
 const UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0), DEG = Math.PI / 180;
 const mixed = (a: number, b: number, k: number) => a + (b - a) * k;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WebSocket } from 'ws';
 import { packCommand, type ServerMsg, type WirePlayer } from '../shared/protocol.ts';
-import { Btn } from '../shared/sim.ts';
+import { Btn } from '../shared/player/sim.ts';
 import { Rooms } from '../server/room.ts';
 
 type Of<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;

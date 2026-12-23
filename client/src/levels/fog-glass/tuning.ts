@@ -1,5 +1,5 @@
 // 第一关的调参面板（F4，仅开发模式）。改动发给服务器，由服务器通知房间里所有人。
-import { defaultConfig, GLASS_KEYS, type GlassConfig, type GlassKey, PARAMS } from '../../shared/glass-config.ts';
+import { defaultConfig, GLASS_KEYS, type GlassConfig, type GlassKey, PARAMS } from '../../../../shared/levels/fog-glass/config.ts';
 
 /** 当前房间正在使用的参数，由服务器下发 */
 export const tuning: GlassConfig = defaultConfig();

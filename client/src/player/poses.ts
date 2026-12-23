@@ -2,7 +2,7 @@
 // 周期、幅度、姿势 [原版]：量自 Big Walk 的人物动作；曲线本身用公式和少量关键点重新写成。
 // 单位厘米，x 右、y 上、z 前，原点在脚底中心。
 
-import { DAZE_TIME as DAZE } from '../../shared/sim.ts';
+import { DAZE_TIME as DAZE } from '../../../shared/player/sim.ts';
 
 /** 各关节在姿势数组里的起始下标。ELBOW/KNEE 是四肢曲线的控制点，不是曲线上的点。成对的左在前、右在后。 */
 export const HEAD = 0, CHEST = 3, PELVIS = 6, HAND = [9, 12], ELBOW = [15, 18], FOOT = [21, 24], KNEE = [27, 30], TOE = [33, 34], SPLAY = [35, 36], ROLL = 37;

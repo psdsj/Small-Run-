@@ -1,6 +1,10 @@
 // 各个环境的地形。它们在同一个世界里沿 X 方向隔得很远，所以碰撞、联机、语音都不用区分环境。
 // 高度场由服务器和客户端各自算出，结果必须一致：只用整数哈希和确定的公式，不要引入随机数。
 
+/** 小岛中央平地的高度，以及各环境共同的水面高度 */
+export const GROUND = 1;
+export const WATER = 0;
+
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -94,7 +98,6 @@ function carve(h: number, path: Point[], x: number, z: number) {
 }
 
 // ---------- 小岛 ----------
-const GROUND = 1;
 function islandHeight(x: number, z: number) {
   const r = Math.hypot(x, z);
   const hills = 2.2 + 1.7 * Math.sin(x * 0.085 + 1.3) * Math.cos(z * 0.075)

@@ -1,7 +1,10 @@
 // 可抓取的物品：服务器权威的简单物理，一律当作球体处理。
-import { gates, propSpawns, type PropSpawn, probe, solidsNear, terrainHeight, WATER } from '../shared/level.ts';
-import type { PropBody } from '../shared/interact.ts';
-import { DT, type PlayerState, RADIUS } from '../shared/sim.ts';
+import { gates, propSpawns, solidsNear } from '../shared/world/map.ts';
+import type { PropSpawn } from '../shared/world/props.ts';
+import { probe } from '../shared/world/solid.ts';
+import { terrainHeight, WATER } from '../shared/world/terrain.ts';
+import type { PropBody } from '../shared/player/interact.ts';
+import { DT, type PlayerState, RADIUS } from '../shared/player/sim.ts';
 
 const GRAVITY = 9.81, BOUNCE = 0.45, ROLL_DRAG = 1.1, TOOL_DRAG = 7;
 

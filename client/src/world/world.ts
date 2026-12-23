@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { GLASS, NIGHT_FROM, ROOF, ROOMS, solids } from '../../shared/level.ts';
-import { environmentAt } from '../../shared/terrain.ts';
-import { FOG, Scenery } from './env/index.ts';
-import { nature } from './env/shared.ts';
-import { createSky } from './env/sky.ts';
+import { NIGHT_FROM } from '../../../shared/world/day.ts';
+import { solids } from '../../../shared/world/map.ts';
+import { environmentAt } from '../../../shared/world/terrain.ts';
+import { FOG, Scenery } from '../env/index.ts';
+import { nature } from '../env/shared.ts';
+import { createSky } from '../env/sky.ts';
 
 const flat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
@@ -43,18 +44,10 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
   const at = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(up, yaw), new THREE.Vector3(sx, sy, sz));
   for (const s of solids) {
-    if (s.glass || s.tree || s.rock) continue; // 玻璃见 glass.ts，树和岩石见 env/plants.ts
+    if (s.glass || s.tree || s.rock) continue; // 玻璃由关卡自己画，树和岩石见 env/plants.ts
     put(s.kind === 'box' ? box : s.kind === 'ramp' ? ramp : cyl, s.color, at(s.x, (s.y0 + s.y1) / 2, s.z, s.yaw, s.hx, s.y1 - s.y0, s.kind === 'cyl' ? s.hx : s.hz));
   }
   for (const g of groups.values()) scene.add(instances(g.geo, g.color, g.list));
-
-  // 隔音房间：顶上一盏常亮的灯，夜里也能写字
-  for (const { side } of ROOMS) {
-    const lamp = new THREE.PointLight('#fff0d8', 5, 6, 1.2), shade = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), new THREE.MeshBasicMaterial({ color: '#fff6e2' }));
-    lamp.position.set(side * 2.4, ROOF - 0.4, GLASS.z);
-    shade.position.set(side * 2.4, ROOF - 0.03, GLASS.z);
-    scene.add(lamp, shade);
-  }
 
   const flag = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.04), flat('#f2c14e'));
   flag.position.set(0.75, 6.1, -18);

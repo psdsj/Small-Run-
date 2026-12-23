@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WebSocket } from 'ws';
 import { Room } from '../server/room.ts';
-import { GROUND, propSpawns } from '../shared/level.ts';
+import { propSpawns } from '../shared/world/map.ts';
+import { GROUND } from '../shared/world/terrain.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
-import { Btn, type Command, type PlayerState } from '../shared/sim.ts';
+import { Btn, type Command, type PlayerState } from '../shared/player/sim.ts';
 
 type Snap = Extract<ServerMsg, { t: 's' }>;
 /** 用假连接驱动真实的 Room，逐 tick 前进 */

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WebSocket } from 'ws';
 import { Room } from '../server/room.ts';
-import { Session } from '../client/src/session.ts';
+import { Session } from '../client/src/net/session.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
-import { TICK } from '../shared/sim.ts';
+import { TICK } from '../shared/player/sim.ts';
 
 function simulate(hz: number, latency: number, jitterMs: number) {
   const realNow = performance.now;

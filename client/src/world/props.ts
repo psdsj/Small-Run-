@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { propSpawns } from '../../shared/level.ts';
-import type { PropView } from './session.ts';
+import { propSpawns } from '../../../shared/world/map.ts';
+import type { PropView } from '../net/session.ts';
 
 interface Item { root: THREE.Object3D; last: THREE.Vector3 | null; puffs?: THREE.Sprite[]; glow?: THREE.MeshLambertMaterial; lamp?: THREE.SpotLight }
 

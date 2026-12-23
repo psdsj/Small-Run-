@@ -7,7 +7,7 @@ import { createServer as createSecureServer } from 'node:https';
 import { extname, join, normalize, sep } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type ClientMsg, PROTOCOL_VERSION } from '../shared/protocol.ts';
-import { TICK } from '../shared/sim.ts';
+import { TICK } from '../shared/player/sim.ts';
 import { shareAddresses } from './addresses.ts';
 import { loadCertificate } from './certificate.ts';
 import { cleanProfile, type Room, Rooms, send } from './room.ts';

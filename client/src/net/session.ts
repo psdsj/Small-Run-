@@ -1,10 +1,10 @@
 // 联机状态：本地玩家预测 + 回滚重放，远端玩家快照插值。不涉及渲染。
-import { packCommand, type ServerMsg, type WireProp, type WireCommand, type WirePlayer } from '../../shared/protocol.ts';
-import { glassHit } from '../../shared/glass.ts';
-import { GLASS, type PropKind, propSpawns, roomAt } from '../../shared/level.ts';
-import { tuning } from './tuning.ts';
-import { carryPoint } from '../../shared/interact.ts';
-import { type Body, Btn, CROUCH_H, type Command, createState, DT, eyeHeight, type PlayerState, stepPlayer } from '../../shared/sim.ts';
+import { packCommand, type ServerMsg, type WireProp, type WireCommand, type WirePlayer } from '../../../shared/protocol.ts';
+import { propSpawns } from '../../../shared/world/map.ts';
+import type { PropKind } from '../../../shared/world/props.ts';
+import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
+import { carryPoint } from '../../../shared/player/interact.ts';
+import { type Body, Btn, CROUCH_H, type Command, createState, DT, type PlayerState, stepPlayer } from '../../../shared/player/sim.ts';
 
 const INTERP_DELAY = 100;     // 远端玩家显示在多少毫秒之前
 const RESYNC = 250;           // 播放进度偏差超过这么多毫秒就直接跳过去
@@ -32,15 +32,6 @@ class Smoother {
   }
   decay(dt: number) { const k = Math.exp(-14 * dt); this.x *= k; this.y *= k; this.z *= k; }
 }
-
-/** 手指或布正按在玻璃上的位置。 */
-export const touching = (v: View) => (v.buttons & Btn.Use ? glassHit({ x: v.x, y: v.y + eyeHeight(v.h), z: v.z }, v.yaw, v.pitch, tuning.touchReach) : null);
-/** 手和手里的东西不穿过玻璃：返回 x 应停在哪里。 */
-export const stopAtGlass = (from: Vec, x: number, r: number) => {
-  if (!roomAt(from.x, from.y, from.z)) return x;
-  const limit = GLASS.half + r;
-  return from.x < 0 ? Math.min(x, -limit) : Math.max(x, limit);
-};
 
 export class Session {
   readonly id: number;

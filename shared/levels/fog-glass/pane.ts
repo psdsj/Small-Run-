@@ -1,9 +1,9 @@
-// 第一关的玻璃：起雾（凝结）、手指书写、布擦拭。服务器推进并判定，客户端用同一份代码还原笔迹。
-// 可调参数都在 glass-config.ts。
-import { defaultConfig, FOG_SIDE, type GlassConfig } from './glass-config.ts';
-import { GLASS, roomAt } from './level.ts';
-import { lookDir } from './interact.ts';
-import { DT } from './sim.ts';
+// 玻璃：起雾（凝结）、手指书写、布擦拭。服务器推进并判定，客户端用同一份代码还原笔迹。
+// 可调参数都在 config.ts。
+import { defaultConfig, FOG_SIDE, type GlassConfig } from './config.ts';
+import { GLASS, inside } from './layout.ts';
+import { lookDir } from '../../player/interact.ts';
+import { DT } from '../../player/sim.ts';
 
 export const CELL_SIZE = 0.1, INK_RES = 100; // 水膜 10cm 一格；笔迹 1cm 一格
 export const FILM_W = Math.round(GLASS.w / CELL_SIZE), FILM_H = Math.round(GLASS.h / CELL_SIZE);
@@ -16,7 +16,7 @@ export type Stroke = [number, number, number, number, number, number];
 
 /** 从眼睛沿视线摸到玻璃的位置（米）；够不到、或不在起雾的那一侧则为 null。 */
 export function glassHit(eye: { x: number; y: number; z: number }, yaw: number, pitch: number, reach: number) {
-  if (!roomAt(eye.x, eye.y, eye.z) || eye.x * FOG_SIDE < 0) return null;
+  if (!inside(eye) || eye.x * FOG_SIDE < 0) return null;
   const d = lookDir(yaw, pitch), side = eye.x < 0 ? -1 : 1, t = (side * GLASS.half - eye.x) / d.x;
   if (d.x * side >= 0 || t < 0 || t > reach) return null;
   const y = eye.y + d.y * t, z = eye.z + d.z * t, u = z - GLASS.z + GLASS.w / 2, v = y - GLASS.y;
@@ -26,7 +26,7 @@ export function glassHit(eye: { x: number; y: number; z: number }, yaw: number, 
 export interface Source { side: number; u: number; v: number }
 /** 道具正对玻璃的位置；离玻璃超过 near 则为 null，不起作用。 */
 export function sourceAt(p: { x: number; y: number; z: number }, near: number): Source | null {
-  if (!roomAt(p.x, p.y, p.z)) return null;
+  if (!inside(p)) return null;
   const u = p.z - GLASS.z + GLASS.w / 2, v = p.y - GLASS.y, cu = Math.max(0, Math.min(GLASS.w, u)), cv = Math.max(0, Math.min(GLASS.h, v));
   const d = Math.hypot(Math.abs(p.x) - GLASS.half, u - cu, v - cv);
   return d <= near ? { side: p.x < 0 ? -1 : 1, u: cu, v: cv } : null;

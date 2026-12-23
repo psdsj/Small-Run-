@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { PROTOCOL_VERSION, type ServerMsg } from '../shared/protocol.ts';
-import { environmentAt, environments, terrainHeight } from '../shared/terrain.ts';
+import { environmentAt, environments, terrainHeight } from '../shared/world/terrain.ts';
 
 const PORT = 3977;
 let server: ChildProcess;

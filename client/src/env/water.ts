@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { WATER } from '../../../shared/level.ts';
-import type { Environment } from '../../../shared/terrain.ts';
+import { WATER, type Environment } from '../../../shared/world/terrain.ts';
 import type { Ground } from './ground.ts';
 import { NOISE, SKY, skyUniforms } from './shared.ts';
 

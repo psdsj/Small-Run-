@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import rockA from '../../assets/rock_07.json';
 import rockB from '../../assets/rock_09.json';
-import { type Solid, solids } from '../../../shared/level.ts';
-import { type Environment, SPACING } from '../../../shared/terrain.ts';
+import { solids } from '../../../shared/world/map.ts';
+import type { Solid } from '../../../shared/world/solid.ts';
+import { type Environment, SPACING } from '../../../shared/world/terrain.ts';
 import type { Ground } from './ground.ts';
 import { foliage, GRASS_TINT, nature, NOISE, patch, SURFACE, surfaceUniforms } from './shared.ts';
 

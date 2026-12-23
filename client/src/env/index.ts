@@ -1,6 +1,6 @@
 // 一个环境的全部自然景物。只有玩家所在的那个会被画出来，第一次进入时才生成。
 import * as THREE from 'three';
-import type { Environment } from '../../../shared/terrain.ts';
+import type { Environment } from '../../../shared/world/terrain.ts';
 import { createGround } from './ground.ts';
 import { createDistantForest, createGrass, createRocks, createTrees } from './plants.ts';
 import { texturesReady } from './shared.ts';

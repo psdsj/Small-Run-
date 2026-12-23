@@ -1,10 +1,12 @@
-// 画第一关的玻璃：雾、水珠和笔迹。数据来自服务器，见 shared/glass.ts。
+// 「起雾的玻璃」的画面：雾、水珠、笔迹和屋里的灯。数据来自服务器，规则见 server/levels/fog-glass.ts。
 import * as THREE from 'three';
-import { FILM_H, FILM_W, glassHit, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../shared/glass.ts';
-import { FOG_SIDE } from '../../shared/glass-config.ts';
-import { tuning } from './tuning.ts';
-import { GLASS } from '../../shared/level.ts';
-import type { ServerMsg } from '../../shared/protocol.ts';
+import { FILM_H, FILM_W, glassHit, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../../../shared/levels/fog-glass/pane.ts';
+import { FOG_SIDE } from '../../../../shared/levels/fog-glass/config.ts';
+import type { PropKind } from '../../../../shared/world/props.ts';
+import type { LevelContext, LevelView } from '../level.ts';
+import { tuning, TuningPanel } from './tuning.ts';
+import { GLASS, ROOF, ROOMS } from '../../../../shared/levels/fog-glass/layout.ts';
+import type { LevelServerMsg } from '../../../../shared/protocol.ts';
 
 const vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const fragmentShader = `
@@ -36,13 +38,15 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export class Glass {
+export class FogGlassView implements LevelView {
   private pane = new Pane(tuning);
   private goal = new Float32Array(FILM_W * FILM_H); // 服务器最近一次的雾；画面平滑地追上它
   private film: THREE.DataTexture; private ink: THREE.DataTexture;
   private material: THREE.ShaderMaterial;
+  private panel: TuningPanel;
 
-  constructor(scene: THREE.Scene) {
+  constructor({ scene, send, tuning: root }: LevelContext) {
+    this.panel = new TuningPanel(root, (key, value) => send({ t: 'tune', key, value }));
     const texture = (w: number, h: number) => {
       const t = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat);
       t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
@@ -58,11 +62,21 @@ export class Glass {
     mesh.rotation.y = -Math.PI / 2; // 贴图的 u 沿 +Z
     mesh.position.set(0, GLASS.y + GLASS.h / 2, GLASS.z);
     scene.add(mesh);
+    // 每间顶上一盏常亮的灯，夜里也能写字
+    for (const { side } of ROOMS) {
+      const lamp = new THREE.PointLight('#fff0d8', 5, 6, 1.2), shade = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), new THREE.MeshBasicMaterial({ color: '#fff6e2' }));
+      lamp.position.set(side * 2.4, ROOF - 0.4, GLASS.z);
+      shade.position.set(side * 2.4, ROOF - 0.03, GLASS.z);
+      scene.add(lamp, shade);
+    }
   }
 
-  receive(msg: Extract<ServerMsg, { t: 'pane' | 'film' | 'ink' }>) {
+  receive(msg: LevelServerMsg) {
+    if (msg.t === 'config') return this.panel.receive(msg.config);
     if (msg.t === 'film') { unpackFilm(msg.film, this.goal); this.pane.ready = msg.ready; this.pane.hot = msg.hot; this.pane.cold = msg.cold; this.pane.hold = msg.hold; return; }
-    if (msg.t === 'pane') unpackInk(msg.ink, this.pane.ink); else for (const s of msg.s) this.pane.apply(s);
+    if (msg.t === 'pane') unpackInk(msg.ink, this.pane.ink);
+    else if (msg.t === 'ink') for (const s of msg.s) this.pane.apply(s);
+    else return;
     this.ink.needsUpdate = true;
   }
 
@@ -72,20 +86,21 @@ export class Glass {
     this.film.needsUpdate = true;
     this.material.uniforms.light.value = 1 - 0.35 * night;
     this.material.uniforms.opacity.value = tuning.fogOpacity;
+    this.panel.show(this.status);
   }
 
   /** 起雾的进度，0–1 */
   get amount() { return this.goal.reduce((a, b) => a + b) / this.goal.length; }
 
   /** 调参面板顶部的实时状态 */
-  get status() {
+  private get status() {
     const { hot, cold, hold, ready } = this.pane, amount = this.amount;
     const stage = hot && cold ? (amount > 0.999 ? '已凝满' : '起雾中') : !amount ? '无雾' : hold ? `停留中，还剩 ${hold} 秒` : '消散中';
     return `热水壶${hot ? '已就位' : '未靠近'} · 冰块${cold ? '已就位' : '未靠近'}\n雾 ${Math.round(amount * 100)}% · ${stage} · ${ready ? '可写' : '不可写'}`;
   }
 
   /** 拿着相应道具或空手对着玻璃时的提示 */
-  hint(kind: string | null, eye: { x: number; y: number; z: number }, yaw: number, pitch: number) {
+  hint(kind: PropKind | null, eye: { x: number; y: number; z: number }, yaw: number, pitch: number) {
     const { ready, hot, cold } = this.pane;
     if (kind === 'kettle' || kind === 'ice') {
       const [mine, other] = kind === 'kettle' ? [hot, cold] : [cold, hot];

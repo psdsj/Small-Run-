@@ -1,7 +1,7 @@
 // 模拟玩家：按 B 放入，第三人称查看，再按 B 移走。
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Btn } from '../shared/sim.ts';
+import { Btn } from '../shared/player/sim.ts';
 import { launch } from './harness.ts';
 
 const { open, play, view, idOf, walkTo, shot, run } = await launch(3971);

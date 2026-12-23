@@ -1,5 +1,5 @@
 // 按键布局取自 Big Walk 的默认按键映射，见 README「操作」。
-import { Btn } from '../../shared/sim.ts';
+import { Btn } from '../../../shared/player/sim.ts';
 
 const KEYS: Record<string, number> = {
   Space: Btn.Jump, ControlLeft: Btn.Crouch, KeyC: Btn.Crouch, KeyQ: Btn.RaiseL, KeyE: Btn.RaiseR,

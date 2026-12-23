@@ -1,5 +1,5 @@
 // 抓取与搬运的几何规则。服务器据此判定，客户端据此画准星提示和手中的物体。
-import { wallBetween } from './level.ts';
+import { wallBetween } from '../world/map.ts';
 import { CROUCH_H, eyeHeight, type PlayerState } from './sim.ts';
 
 const REACH = 1.5, REACH_UP = 1; // [原版] 从眼睛到目标表面；越往上看够得越近

@@ -1,6 +1,6 @@
 // 近距离语音。声音经 WebRTC 在玩家之间直接传输，游戏服务器只转交协商消息；
 // 距离衰减、变闷、左右声道和对讲机音效都在听的一方计算。
-import { sightBlocked } from '../../shared/level.ts';
+import { sightBlocked } from '../../../shared/world/map.ts';
 
 export type MicState = 'on' | 'muted' | 'denied' | 'insecure' | 'pending';
 type Signal = { nonce: number; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit | null };

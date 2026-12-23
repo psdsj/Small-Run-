@@ -1,7 +1,9 @@
 // 角色控制器。纯函数式的固定步长模拟：服务器用它做权威计算，客户端用它做预测和回放。
 // 不要在这里引入随机数、时钟或渲染相关的东西。
-import { DOOR, probe, solidsNear, spawnPoint, terrainHeight, WATER } from './level.ts';
-import { environmentAt } from './terrain.ts';
+import { spawnPoint } from '../world/island.ts';
+import { solidsNear, turnstiles } from '../world/map.ts';
+import { probe } from '../world/solid.ts';
+import { terrainHeight, WATER, environmentAt } from '../world/terrain.ts';
 
 export const TICK = 60;
 export const DT = 1 / TICK;
@@ -113,10 +115,12 @@ export function ceiling(s: PlayerState) {
 
 /** 转门里靠右走：前进时把人横向带到中轴右侧，绕过中轴，进出的人也就各走一边。 */
 function turnstileLane(s: PlayerState) {
-  const x = Math.sign(s.x) * DOOR.x, speed = Math.abs(s.vz);
-  if (speed < 0.2 || Math.abs(s.x - x) > DOOR.hx + 0.2 || Math.abs(s.z - DOOR.z) > DOOR.hz + 0.6 || s.y > DOOR.top) return 0;
-  const ahead = (DOOR.z - s.z) * Math.sign(s.vz); // 已经绕过中轴就不再带
-  const off = x - Math.sign(s.vz) * 0.5 - s.x, most = ahead > -0.3 ? speed * 0.9 * DT : 0;
+  const speed = Math.abs(s.vz);
+  if (speed < 0.2) return 0;
+  const t = turnstiles.find((t) => Math.abs(s.x - t.x) <= t.hx + 0.2 && Math.abs(s.z - t.z) <= t.hz + 0.6 && s.y <= t.top);
+  if (!t) return 0;
+  const ahead = (t.z - s.z) * Math.sign(s.vz); // 已经绕过中轴就不再带
+  const off = t.x - Math.sign(s.vz) * 0.5 - s.x, most = ahead > -0.3 ? speed * 0.9 * DT : 0;
   return Math.max(-most, Math.min(most, off));
 }
 

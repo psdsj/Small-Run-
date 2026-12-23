@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WebSocket } from 'ws';
+import type { FogGlassRun } from '../server/levels/fog-glass.ts';
 import { Room } from '../server/room.ts';
-import { defaultConfig, PARAMS, setParam } from '../shared/glass-config.ts';
-import { INK_W, packInk, Pane, type Source, sourceAt, unpackInk } from '../shared/glass.ts';
-import { pickTarget } from '../shared/interact.ts';
-import { DOOR, GLASS, GROUND, propSpawns, roomAt, turnstileAt } from '../shared/level.ts';
+import { defaultConfig, PARAMS, setParam } from '../shared/levels/fog-glass/config.ts';
+import { INK_W, packInk, Pane, type Source, sourceAt, unpackInk } from '../shared/levels/fog-glass/pane.ts';
+import { pickTarget } from '../shared/player/interact.ts';
+import { DOOR, GLASS } from '../shared/levels/fog-glass/layout.ts';
+import { propSpawns, roomAt, turnstileAt } from '../shared/world/map.ts';
+import { GROUND } from '../shared/world/terrain.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
-import { Btn, type Command, type PlayerState } from '../shared/sim.ts';
+import { Btn, type Command, type PlayerState } from '../shared/player/sim.ts';
 
 const at = (side: number, u = 2): Source => ({ side, u, v: 0.9 });
 const wait = (p: Pane, s: number, hot: Source | null = null, ice: Source | null = null) => { for (let i = 0; i < Math.round(s * 60); i++) p.step(hot, ice); };
@@ -72,18 +75,18 @@ function setup() {
     const ws = { OPEN: 1, readyState: 1, close() {}, send: (d: string) => { const m = JSON.parse(d) as ServerMsg; if (m.t !== 's') log[i].push(m); } } as unknown as WebSocket;
     return { ws, id: room.join(ws, `P${i}`, i, null)!, seq: 0, cmd: { buttons: 0, mx: 0, mz: 0, yaw: i ? Math.PI / 2 : -Math.PI / 2, pitch: 0 } as Omit<Command, 'seq'> };
   });
-  const inner = room as unknown as { world: Map<number, PlayerState>; props: { id: number; x: number; y: number; z: number; r: number; vx: number; vy: number; vz: number; holder: number; asleep: boolean }[]; pane: Pane };
+  const inner = room as unknown as { world: Map<number, PlayerState>; props: { id: number; x: number; y: number; z: number; r: number; vx: number; vy: number; vz: number; holder: number; asleep: boolean }[]; levels: [FogGlassRun] }, { pane } = inner.levels[0];
   const state = (i: number) => inner.world.get(ps[i].id)!;
   const run = (s: number) => { for (let t = 0; t < s * 60; t++) { for (const p of ps) room.receive(p.id, p.ws, { t: 'c', c: [[++p.seq, p.cmd.buttons, p.cmd.mx, p.cmd.mz, p.cmd.yaw, p.cmd.pitch]] }); room.tick(); } };
   const put = (i: number, x: number, z = GLASS.z) => Object.assign(state(i), { x, y: GROUND + 0.1, z, vx: 0, vz: 0 });
   const hold = (i: number, kind: string, nth = 0) => { const b = inner.props.filter((_, k) => propSpawns[k].kind === kind)[nth]; b.holder = ps[i].id; state(i).holding = -b.id; };
   const drop = (i: number) => { inner.props[-state(i).holding - 1].holder = 0; state(i).holding = 0; };
   put(0, -0.8); put(1, 0.8); run(0.1);
-  return { room, ps, log, inner, state, run, put, hold, drop };
+  return { room, ps, log, inner, pane, state, run, put, hold, drop };
 }
 
 test('整个流程：拿起道具、起雾、书写、对面收到、用布擦掉', () => {
-  const g = setup(), { pane } = g.inner;
+  const g = setup(), { pane } = g;
   g.ps[0].cmd.buttons = Btn.Use; g.run(0.5);
   assert.ok(pane.ink.every((v) => !v), '没起雾时写不上');
   g.ps[0].cmd.buttons = 0;
@@ -105,7 +108,7 @@ test('整个流程：拿起道具、起雾、书写、对面收到、用布擦�
 });
 
 test('B 房写不了也擦不了；道具拿在手里但离玻璃远时不起雾', () => {
-  const g = setup(), { pane } = g.inner;
+  const g = setup(), { pane } = g;
   g.put(0, -1.7); g.put(1, 1.7); g.hold(0, 'kettle'); g.hold(1, 'ice'); g.run(8);
   assert.equal(Math.max(...pane.film), 0);
   g.put(0, -0.8); g.put(1, 0.8); g.run(5.3); assert.ok(pane.ready);
@@ -168,7 +171,7 @@ test('转门：抱着的队友留在门外，他手里的东西也带不进去�
   const prop = { id: 1, x: -3.5, y: GROUND + 1, z: DOOR.z - 0.8, r: 0.12, holder: 0 };
   for (const z of [DOOR.z + 0.4, DOOR.z + 0.1]) {
     const me = { ...g.state(0), x: -3.5, y: GROUND + 0.1, z };
-    assert.equal(turnstileAt(me.x, me.y, me.z), -3); assert.equal(pickTarget(me, 0, -0.35, [], [prop]), 0);
+    assert.equal(turnstileAt(me.x, me.y, me.z)?.x, -3); assert.equal(pickTarget(me, 0, -0.35, [], [prop]), 0);
   }
   assert.equal(pickTarget({ ...g.state(0), x: -3.5, y: GROUND, z: DOOR.z - 1.7 }, Math.PI, -0.35, [], [prop]), -1, '门外照常能抓');
 });

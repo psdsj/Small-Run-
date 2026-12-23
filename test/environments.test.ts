@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { solidsNear, spawnPoint, terrainHeight } from '../shared/level.ts';
-import { Btn, type Command, createState, type PlayerState, stepPlayer, TICK } from '../shared/sim.ts';
-import { arrival, environmentAt, environments, riverX, SPACING, STONES } from '../shared/terrain.ts';
+import { spawnPoint } from '../shared/world/island.ts';
+import { solidsNear } from '../shared/world/map.ts';
+import { terrainHeight, arrival, environmentAt, environments, riverX, SPACING, STONES } from '../shared/world/terrain.ts';
+import { Btn, type Command, createState, type PlayerState, stepPlayer, TICK } from '../shared/player/sim.ts';
 
 const [, mountain, valley] = environments;
 const at = (x: number, z: number) => Object.assign(createState(1), { x, y: terrainHeight(x, z), z, airTop: terrainHeight(x, z) });

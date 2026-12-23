@@ -1,19 +1,19 @@
 import * as THREE from 'three';
-import { LONG_PRESS, pickTarget, WINDUP } from '../../shared/interact.ts';
-import { probe, propSpawns, roomAt, solidsNear, terrainHeight, turnstileAt } from '../../shared/level.ts';
-import { Btn, eyeHeight } from '../../shared/sim.ts';
+import { LONG_PRESS, pickTarget, WINDUP } from '../../shared/player/interact.ts';
+import { propSpawns, roomAt, solidsNear, turnstileAt } from '../../shared/world/map.ts';
+import { probe } from '../../shared/world/solid.ts';
+import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
+import { Btn, eyeHeight } from '../../shared/player/sim.ts';
 import { COLORS, MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
-import { type Environment, environmentAt, environments } from '../../shared/terrain.ts';
-import { Avatar } from './avatar.ts';
-import { Glass } from './glass.ts';
-import { Props } from './props.ts';
-import { Turnstiles } from './turnstile.ts';
-import { TuningPanel } from './tuning.ts';
-import { Input } from './input.ts';
-import { Net } from './net.ts';
-import { Session, type View } from './session.ts';
-import { type MicState, Voice } from './voice.ts';
-import { createWorld } from './world.ts';
+import { Avatar } from './player/avatar.ts';
+import { createLevelViews } from './levels/index.ts';
+import { Props } from './world/props.ts';
+import { Turnstiles } from './world/turnstile.ts';
+import { Input } from './player/input.ts';
+import { Net } from './net/net.ts';
+import { Session, type View } from './net/session.ts';
+import { type MicState, Voice } from './net/voice.ts';
+import { createWorld } from './world/world.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
@@ -60,9 +60,9 @@ applyQuality();
 let fps = 60;
 let net: Net | null = null, session: Session | null = null, roster: RosterEntry[] = [];
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
-const props = new Props(scene), glass = new Glass(scene), turnstiles = new Turnstiles(scene);
+const props = new Props(scene), turnstiles = new Turnstiles(scene);
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
-const panel = new TuningPanel($('tuning'), (key, value) => net?.send({ t: 'tune', key, value }));
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), tuning: $('tuning') });
 let tunable = false;
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
@@ -245,9 +245,8 @@ function onMessage(msg: ServerMsg) {
     }));
   } else if (msg.t === 'rtc') void voice.receive(msg.from, msg.data as never);
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
-  else if (msg.t === 'pane' || msg.t === 'film' || msg.t === 'ink') glass.receive(msg);
-  else if (msg.t === 'config') panel.receive(msg.config);
   else if (msg.t === 's') session?.onSnapshot(msg);
+  else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
 }
 
 // Ctrl+W（蹲着前进）在非全屏时会触发关闭标签页，至少先弹出确认
@@ -287,7 +286,7 @@ function updateHands(me: View, dt: number) {
   $('windup').style.setProperty('--p', String(windup / WINDUP));
   const kind = me.holding < 0 ? propSpawns[-me.holding - 1].kind : null;
   $('hint').textContent = kind === 'torch' ? '左键 开关手电' : kind === 'radio' ? (session!.props.get(-me.holding)?.on ? '正在通话…' : [...session!.props.values()].some((p) => p.kind === 'radio' && p.on) ? '有人正在说话' : '按住左键说话')
-    : thirdPerson && input.orbit ? '' : glass.hint(kind, { x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch);
+    : thirdPerson && input.orbit ? '' : levels.map((l) => l.hint(kind, { x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch)).find(Boolean) ?? '';
 }
 
 function syncAvatars(views: Map<number, View>, dt: number, night: number) {
@@ -349,8 +348,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     noticePlace(me.x);
     const night = setTime(session.day);
     syncAvatars(session.views, dt, night);
-    glass.update(dt, night);
-    panel.show(glass.status);
+    for (const l of levels) l.update(dt, night);
     turnstiles.update(session.views.values(), dt);
     props.update(session.props);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
@@ -391,4 +389,4 @@ function clearView(id: number) {
   }
   return clear / 81;
 }
-if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, glass, clearView, renderer, scene, follow, setTime, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, levels, clearView, renderer, scene, follow, setTime, get quality() { return quality; } } });

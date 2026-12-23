@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { probe, solidsNear } from '../../../shared/level.ts';
-import { type Environment, Grid, noise, pathDistance } from '../../../shared/terrain.ts';
+import { solidsNear } from '../../../shared/world/map.ts';
+import { probe } from '../../../shared/world/solid.ts';
+import { type Environment, Grid, noise, pathDistance } from '../../../shared/world/terrain.ts';
 import { GRASS_TINT, NOISE, patch, SURFACE, surfaceUniforms } from './shared.ts';
 
 const FAR_CELL = 8;

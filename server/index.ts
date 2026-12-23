@@ -8,7 +8,8 @@ import { extname, join, normalize, sep } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type ClientMsg, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { TICK } from '../shared/sim.ts';
-import { lanAddresses, loadCertificate } from './certificate.ts';
+import { shareAddresses } from './addresses.ts';
+import { loadCertificate } from './certificate.ts';
 import { cleanProfile, type Room, Rooms, send } from './room.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
@@ -38,7 +39,8 @@ const serveStatic: RequestListener = async (req, res) => {
 let handler = serveStatic;
 const http = createServer((req, res) => handler(req, res));
 const https = createSecureServer(await loadCertificate(join(root, '.cert')), (req, res) => handler(req, res));
-const invite = lanAddresses()[0] ? `https://${lanAddresses()[0]}:${HTTPS_PORT}` : null;
+// 每次现查：虚拟局域网可能在服务器启动之后才连上
+const invite = () => { const best = shareAddresses()[0]; return best ? `https://${best.address}:${HTTPS_PORT}` : null; };
 if (process.argv.includes('--dev')) {
   const { createServer: createVite } = await import('vite');
   // 不读 vite.config.ts：加载它会产生临时文件，使 node --watch 陷入无限重启
@@ -76,7 +78,7 @@ function onConnection(ws: WebSocket) {
     const target = msg.room === null ? rooms.create() : rooms.get(msg.room);
     if (!target) return fail('no-room');
     const { name, color } = cleanProfile(msg.name, msg.color);
-    const joined = target.join(ws, name, color, typeof msg.token === 'string' ? msg.token : null, invite);
+    const joined = target.join(ws, name, color, typeof msg.token === 'string' ? msg.token : null, invite());
     if (joined === null) return fail('full');
     room = target; id = joined;
   });
@@ -106,5 +108,14 @@ http.on('error', (e: NodeJS.ErrnoException) => {
 });
 http.listen(PORT, () => {
   console.log(`BigWalk Online  http://localhost:${PORT}`);
-  for (const a of lanAddresses()) console.log(`  局域网        https://${a}:${HTTPS_PORT}   （首次打开会提示证书不受信任，选择"高级 → 继续前往"）`);
+  for (const a of shareAddresses()) console.log(`  ${a.label}  https://${a.address}:${HTTPS_PORT}   （首次打开会提示证书不受信任，选择"高级 → 继续前往"）`);
+  if (!process.send) return;
+  // 由启动器启动：告诉它可以进入了，并持续报告在线玩家
+  process.send({ ready: true });
+  let reported = '';
+  setInterval(() => {
+    const summary = rooms.summary(), key = JSON.stringify(summary);
+    if (key !== reported) { reported = key; process.send!({ rooms: summary }); }
+  }, 1000);
 });
+process.on('disconnect', () => process.exit()); // 启动器意外退出时不留下孤儿进程

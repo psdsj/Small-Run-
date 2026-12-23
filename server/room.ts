@@ -88,6 +88,7 @@ export class Room {
     return p;
   }
 
+  get online() { return this.humans.map((p) => p.name); }
   private get humans() { return [...this.players.values()].filter((p) => p.ws); }
 
   /** 还有空位吗？满了就让最后一个模拟玩家离开。 */
@@ -397,6 +398,9 @@ export class Rooms {
   }
 
   get(code: string) { return this.rooms.get(code.toUpperCase()); }
+
+  /** 各房间的在线真人，供启动器显示 */
+  summary() { return [...this.rooms.values()].map((r) => ({ code: r.code, players: r.online })); }
 
   tick(now: number) {
     for (const room of this.rooms.values()) {

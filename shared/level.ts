@@ -118,7 +118,7 @@ for (const { side, accent } of ROOMS) {
 export const turnstileAt = (x: number, y: number, z: number) =>
   (Math.abs(Math.abs(x) - DOOR.x) < DOOR.hx && Math.abs(z - DOOR.z) < DOOR.hz && y > G - 0.5 && y < DOOR.top ? Math.sign(x) * DOOR.x : 0);
 const STAND = G + 0.85;
-for (const { side, accent } of ROOMS) for (const z of [-1.2, 1.2]) add('cyl', side * 3.9, GLASS.z + z, G, STAND, 0.28, 0.28, accent);
+for (const { side, accent } of ROOMS) for (const z of side < 0 ? [-1.2, 1.2] : [-1.2]) add('cyl', side * 3.9, GLASS.z + z, G, STAND, 0.28, 0.28, accent);
 
 /** 所在的隔音房间：1 = A，2 = B，0 = 室外。不同的编号之间声音完全不通。 */
 export const roomAt = (x: number, y: number, z: number) =>
@@ -218,7 +218,7 @@ export const propSpawns: PropSpawn[] = [
   { kind: 'torch', x: 1.6, z: 6.3, r: 0.12, color: '#f2c14e' }, { kind: 'torch', x: 2.6, z: 6, r: 0.12, color: '#e4572e' }, { kind: 'torch', x: 3.5, z: 5.5, r: 0.12, color: '#4ea5d9' },
   { kind: 'radio', x: -1.6, z: 6.3, r: 0.15, color: '#f2c14e' }, { kind: 'radio', x: -2.6, z: 6, r: 0.15, color: '#4ea5d9' }, { kind: 'radio', x: -3.5, z: 5.5, r: 0.15, color: '#e4572e' },
   { kind: 'kettle', x: -3.9, z: GLASS.z - 1.2, r: 0.14, color: '#e4572e', y: STAND + 0.14 }, { kind: 'cloth', x: -3.9, z: GLASS.z + 1.2, r: 0.1, color: '#f2c14e', y: STAND + 0.1 },
-  { kind: 'ice', x: 3.9, z: GLASS.z - 1.2, r: 0.14, color: '#bfe9ff', y: STAND + 0.14 }, { kind: 'cloth', x: 3.9, z: GLASS.z + 1.2, r: 0.1, color: '#f2c14e', y: STAND + 0.1 },
+  { kind: 'ice', x: 3.9, z: GLASS.z - 1.2, r: 0.14, color: '#bfe9ff', y: STAND + 0.14 },
 ];
 
 /** 一昼夜的长度（分钟）与其中夜晚开始的位置；时间用 0–1 表示，0 是清晨。 */

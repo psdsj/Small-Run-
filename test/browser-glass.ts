@@ -70,4 +70,22 @@ await run(async () => {
   for (const y of [2.45, 2.2, 1.95]) for (let z = 20.4; z < 21.55; z += 0.06) { await aim(A, -0.05, y, z); await sleep(18); }
   await shot(A, '22-wiping'); await A.mouse.up(); await sleep(200);
   assert.ok(await ink(B) < wrote * 0.05, `擦完还剩 ${await ink(B)} / ${wrote}`);
+
+  // 调参面板：A 改参数，全房间生效；随后雾停留、消散
+  await A.keyboard.press('F4'); await sleep(300);
+  assert.ok(await A.$('#tuning:not([hidden])'));
+  for (const [key, value] of [['holdSeconds', 2], ['fadeSeconds', 3]] as const) {
+    await A.$eval(`#tuning input[type=number][data-key=${key}]`, (e, v) => { (e as HTMLInputElement).value = String(v); e.dispatchEvent(new Event('change')); }, value);
+  }
+  await sleep(300);
+  assert.equal(await ev(B, '__game.glass.pane.config.holdSeconds'), 2);
+  const before = await ev<number>(B, '__game.glass.amount');
+  await sleep(700); assert.equal(await ev<number>(B, '__game.glass.amount'), before, '停留期间不应变淡');
+  await sleep(2300); const fading = await ev<number>(B, '__game.glass.amount');
+  await shot(A, '25-tuning');
+  assert.ok(fading > 0.05 && fading < before - 0.1, `应正在消散：${before} → ${fading}`);
+  await sleep(2700); assert.equal(await ev<number>(B, '__game.glass.amount'), 0);
+  await sleep(1000); await A.mouse.click(650, 300); await sleep(500);
+  assert.ok(await ev(A, '__game.input.active') && await A.$('#tuning:not([hidden])'), '点画面应能继续走动，面板留着');
+  await A.keyboard.press('F4'); await sleep(100); assert.ok(await A.$('#tuning[hidden]'));
 });

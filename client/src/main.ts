@@ -7,6 +7,7 @@ import { Avatar } from './avatar.ts';
 import { Glass } from './glass.ts';
 import { Props } from './props.ts';
 import { Turnstiles } from './turnstile.ts';
+import { TuningPanel } from './tuning.ts';
 import { Input } from './input.ts';
 import { Net } from './net.ts';
 import { Session, type View } from './session.ts';
@@ -36,6 +37,8 @@ let net: Net | null = null, session: Session | null = null, roster: RosterEntry[
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
 const props = new Props(scene), glass = new Glass(scene), turnstiles = new Turnstiles(scene);
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
+const panel = new TuningPanel($('tuning'), (key, value) => net?.send({ t: 'tune', key, value }));
+let tunable = false;
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
 
@@ -135,7 +138,7 @@ function toLobby(error = '') {
   voice.stop();
   input.stop();
   setView(false, false);
-  $('hud').hidden = $('pause').hidden = true;
+  $('hud').hidden = $('pause').hidden = $('tuning').hidden = true;
   $('lobby').hidden = false;
   $('error').textContent = error;
   setBusy(false);
@@ -159,13 +162,19 @@ $('copy').onclick = async () => {
   catch { prompt('复制这个链接发给朋友：', link); } // 局域网 http 下没有剪贴板权限
   setTimeout(() => { $('copy').textContent = '复制邀请链接'; }, 1500);
 };
+addEventListener('keydown', (e) => {
+  if (e.code !== 'F4' || e.altKey || !session || !tunable) return;
+  e.preventDefault();
+  $('tuning').hidden = !$('tuning').hidden;
+  if (!$('tuning').hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
+});
 addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); $('debug').hidden = !$('debug').hidden; } });
 
 function onMessage(msg: ServerMsg) {
   if (msg.t === 'welcome') {
     const first = !session;
     fresh = true;
-    ice = msg.ice; invite = msg.invite;
+    ice = msg.ice; tunable = msg.tunable; invite = msg.invite;
     session = new Session(msg.id, (c) => net?.send({ t: 'c', c }));
     $('room-code').textContent = msg.room;
     $('banner').hidden = true;
@@ -194,6 +203,7 @@ function onMessage(msg: ServerMsg) {
   } else if (msg.t === 'rtc') void voice.receive(msg.from, msg.data as never);
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
   else if (msg.t === 'pane' || msg.t === 'film' || msg.t === 'ink') glass.receive(msg);
+  else if (msg.t === 'config') panel.receive(msg.config);
   else if (msg.t === 's') session?.onSnapshot(msg);
 }
 
@@ -295,6 +305,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     const night = setTime(session.day);
     syncAvatars(session.views, dt, night);
     glass.update(dt, night);
+    panel.show(glass.status);
     turnstiles.update(session.views.values(), dt);
     props.update(session.props);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));

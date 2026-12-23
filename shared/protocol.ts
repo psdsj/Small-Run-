@@ -1,8 +1,9 @@
 // 客户端与服务器之间的消息定义。改动不兼容时递增 PROTOCOL_VERSION。
 import type { Stroke } from './glass.ts';
+import type { GlassConfig } from './glass-config.ts';
 import type { Command, PlayerState } from './sim.ts';
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -27,18 +28,20 @@ export type ClientMsg =
   | { t: 'chat'; text: string }
   | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家
   | { t: 'rtc'; to: number; data: unknown }
+  | { t: 'tune'; key: string; value: number } // 调第一关的参数，仅开发模式有效
   | { t: 'ping'; n: number };
 
 export type ErrorCode = 'version' | 'no-room' | 'full' | 'bad-request' | 'replaced';
 
 export type ServerMsg =
-  | { t: 'welcome'; id: number; room: string; token: string; ice: unknown[]; invite: string | null }
+  | { t: 'welcome'; id: number; room: string; token: string; ice: unknown[]; invite: string | null; tunable: boolean }
   | { t: 'error'; code: ErrorCode }
   | { t: 'roster'; players: RosterEntry[] }
   | { t: 's'; time: number; ack: number; you: PlayerState; p: WirePlayer[]; b: WireProp[]; day: number }
   | { t: 'chat'; id: number; text: string }
   | { t: 'pane'; ink: string }                                                 // 进房间时：玻璃上已有的笔迹
-  | { t: 'film'; film: string; ready: boolean; heat: number; cold: number }    // 起雾的程度，变化时 10Hz
+  | { t: 'film'; film: string; ready: boolean; hot: boolean; cold: boolean; hold: number } // 起雾的程度，变化时 10Hz
+  | { t: 'config'; config: GlassConfig }                                       // 第一关当前的参数
   | { t: 'ink'; s: Stroke[] }                                                  // 新的笔画与擦拭
   | { t: 'rtc'; from: number; data: unknown }
   | { t: 'pong'; n: number };

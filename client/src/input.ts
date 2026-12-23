@@ -53,7 +53,7 @@ export class Input {
     });
     window.addEventListener('blur', () => this.release());
     window.addEventListener('keydown', (e) => {
-      if (!this.active || this.typing || e.code === 'F3' || e.code === 'Escape') return;
+      if (!this.active || this.typing || e.code === 'F3' || e.code === 'F4' || e.code === 'Escape') return;
       e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);

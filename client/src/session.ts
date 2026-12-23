@@ -2,6 +2,7 @@
 import { packCommand, type ServerMsg, type WireProp, type WireCommand, type WirePlayer } from '../../shared/protocol.ts';
 import { glassHit } from '../../shared/glass.ts';
 import { GLASS, type PropKind, propSpawns, roomAt } from '../../shared/level.ts';
+import { tuning } from './tuning.ts';
 import { carryPoint } from '../../shared/interact.ts';
 import { type Body, Btn, CROUCH_H, type Command, createState, DT, eyeHeight, type PlayerState, stepPlayer } from '../../shared/sim.ts';
 
@@ -33,7 +34,7 @@ class Smoother {
 }
 
 /** 手指或布正按在玻璃上的位置。 */
-export const touching = (v: View) => (v.buttons & Btn.Use ? glassHit({ x: v.x, y: v.y + eyeHeight(v.h), z: v.z }, v.yaw, v.pitch) : null);
+export const touching = (v: View) => (v.buttons & Btn.Use ? glassHit({ x: v.x, y: v.y + eyeHeight(v.h), z: v.z }, v.yaw, v.pitch, tuning.touchReach) : null);
 /** 手和手里的东西不穿过玻璃：返回 x 应停在哪里。 */
 export const stopAtGlass = (from: Vec, x: number, r: number) => {
   if (!roomAt(from.x, from.y, from.z)) return x;

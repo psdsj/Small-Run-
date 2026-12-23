@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
 import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke } from '../shared/glass.ts';
+import { setParam } from '../shared/glass-config.ts';
 import { DAY_MINUTES, DOOR, type PropKind, roomAt, terrainHeight, turnstileAt } from '../shared/level.ts';
 import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, WINDUP } from '../shared/interact.ts';
 import { Btn, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/sim.ts';
@@ -12,6 +13,7 @@ const RESUME_MS = 60_000;      // 断线后保留角色多久
 const EMPTY_ROOM_MS = 120_000; // 空房间保留多久
 const MAX_QUEUE = 20;          // 积压超过此数的旧指令直接丢弃，避免延迟越积越高
 const CHAT_INTERVAL_MS = 300;
+const TUNABLE = process.argv.includes('--dev'); // 开发模式下任何玩家都能调第一关的参数
 const FILM_EVERY = 6;          // 每 6 个 tick 发一次起雾程度 = 10Hz
 const CUSHION = 3;             // 指令断流后先攒够这么多再继续，之后就能吸收同等程度的网络抖动
 const CUSHION_WAIT = 4;        // 但最多等这么多 tick
@@ -67,7 +69,8 @@ export class Room {
     p.ws = ws; p.name = name; p.color = color;
     p.queue = []; p.last.seq = 0; p.starved = 0; p.wait = 0; p.spare = Infinity;
     this.world.set(p.id, p.state);
-    send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite });
+    send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: TUNABLE });
+    send(ws, { t: 'config', config: this.pane.config });
     send(ws, { t: 'pane', ink: packInk(this.pane.ink) });
     this.filmSent = ''; // 让新来的人也收到当前的雾
     this.sendRoster();
@@ -140,6 +143,10 @@ export class Room {
     }
     if (msg.t === 'chat') return this.chat(p, msg.text);
     if (msg.t === 'bots') return this.setBots(msg.on === true);
+    if (msg.t === 'tune') {
+      if (TUNABLE && setParam(this.pane.config, msg.key, msg.value)) this.broadcast({ t: 'config', config: this.pane.config });
+      return;
+    }
     if (msg.t !== 'c' || !Array.isArray(msg.c)) return;
     for (const w of msg.c.slice(0, 60)) {
       const c = unpackCommand(w);
@@ -225,18 +232,18 @@ export class Room {
   /** 拿在手里、靠近玻璃的道具才起作用。 */
   private sourceOf(kind: PropKind) {
     const b = this.props.find((q) => q.spawn.kind === kind && q.holder);
-    return b ? sourceAt(b) : null;
+    return b ? sourceAt(b, this.pane.config.nearDistance) : null;
   }
 
   /** 空手按住左键书写，拿着布则擦拭。 */
   private touchGlass(p: Player, cmd: Command) {
-    const s = p.state, cloth = s.holding < 0 && this.props[-s.holding - 1].spawn.kind === 'cloth';
+    const { config } = this.pane, s = p.state, cloth = s.holding < 0 && this.props[-s.holding - 1].spawn.kind === 'cloth';
     const able = cmd.buttons & Btn.Use && !s.daze && (!s.holding || cloth);
-    const hit = able ? glassHit({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch) : null;
+    const hit = able ? glassHit({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch, config.touchReach) : null;
     if (!hit || (!cloth && !this.pane.canWrite(hit.u, hit.v))) { p.touch = null; return; }
     const at: [number, number] = [Math.round(hit.u * 1000), Math.round(hit.v * 1000)], from = p.touch ?? at;
     if (p.touch && !cloth && Math.hypot(at[0] - from[0], at[1] - from[1]) < 3) return; // 手没动
-    const stroke: Stroke = [...from, ...at, cloth ? CLOTH : FINGER];
+    const stroke: Stroke = [...from, ...at, cloth ? CLOTH : FINGER, Math.round((cloth ? config.clothRadius : config.fingerRadius) * 1000)];
     this.pane.apply(stroke);
     if (!p.touch || from[0] !== at[0] || from[1] !== at[1]) this.strokes.push(stroke);
     p.touch = at;
@@ -364,8 +371,8 @@ export class Room {
   private broadcast(msg: ServerMsg) { for (const p of this.humans) send(p.ws!, msg); }
 
   private sendFilm() {
-    const { ready, heat, cold } = this.pane, r2 = (v: number) => Math.round(v * 100) / 100;
-    const msg: ServerMsg = { t: 'film', film: packFilm(this.pane.film), ready, heat: r2(heat), cold: r2(cold) }, key = JSON.stringify(msg);
+    const { ready, hot, cold, hold } = this.pane;
+    const msg: ServerMsg = { t: 'film', film: packFilm(this.pane.film), ready, hot, cold, hold: Math.max(0, Math.ceil(hold)) }, key = JSON.stringify(msg);
     if (key !== this.filmSent) this.broadcast(msg);
     this.filmSent = key;
   }

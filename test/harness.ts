@@ -20,10 +20,23 @@ const browser = await puppeteer.launch({
   args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--window-size=960,540'],
 });
 
+// 无头 Chrome 的鼠标锁定也会调用系统的 ClipCursor，把真实鼠标困在 800×600 里，中断测试后还不会解除。
+// 所以换成页面内的模拟，绝不能让测试碰到真的 requestPointerLock。
+const FAKE_POINTER_LOCK = `(() => {
+  let held = null;
+  const set = (el) => { if (el === held) return; held = el; setTimeout(() => document.dispatchEvent(new Event('pointerlockchange'))); };
+  Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: true, get: () => held });
+  Element.prototype.requestPointerLock = async function () { set(this); };
+  Document.prototype.exitPointerLock = () => set(null);
+  // 点击前的光标移动不应转动视角；要转视角的测试会自己派发 mousemove
+  addEventListener('mousemove', (e) => { if (held && e.isTrusted) e.stopImmediatePropagation(); }, true);
+})()`;
+
 const errors: string[] = [];
 async function open(name: string, query = '') {
   const page = await (await browser.createBrowserContext()).newPage();
   await page.setViewport({ width: 960, height: 540 });
+  await page.evaluateOnNewDocument(FAKE_POINTER_LOCK);
   page.on('pageerror', (e) => errors.push(`${name}: ${e}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
   await page.goto(URL + query, { waitUntil: 'load' });

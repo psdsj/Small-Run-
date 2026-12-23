@@ -86,11 +86,13 @@ await run(async () => {
   // 断线重连：杀掉连接后自动恢复，仍是同一角色
   const before = await view(C, c);
   await C.evaluate('window.__old = __game.session; __game.net.ws.close()');
+  await C.waitForSelector('#offline:not([hidden])', { timeout: 2000 }); await shot(C, '44-offline');
   await C.waitForFunction('__game.session !== __old && __game.session.views.size === 3', { timeout: 8000 });
   await sleep(300);
   const after = await view(C, c);
   assert.equal(await idOf(C), c);
   assert.ok(Math.hypot(after.x - before.x, after.z - before.z) < 0.1, '重连后位置变了');
+  assert.ok(await C.$('#offline[hidden]'), '重连后断线图标应消失');
 
   await A.close(); await sleep(400);
   assert.equal((await C.$$('#roster li')).length, 2);

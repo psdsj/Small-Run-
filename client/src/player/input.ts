@@ -164,7 +164,8 @@ export class Input {
     return { buttons, mx, mz, yaw: this.yaw, pitch: this.pitch };
   }
 
-  get armsLocked() { return this.arms.map((a) => a.locked); }
+  /** 左右手：raised 按着才举，locked 松开也举着 */
+  get armStates() { return this.arms.map((a) => a.locked ? 'locked' : a.since && a.since !== Infinity ? 'raised' : null); }
 
   /** [原版] 举手按久了会锁定，腾出手指；再按一次解除。 */
   private holdArms(buttons: number) {

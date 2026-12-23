@@ -38,6 +38,7 @@ await run(async () => {
   await walkTo(B, ball.x, ball.z, 0.95); await sleep(300);
   await aim(B, ball.x, ball.y, ball.z); await sleep(100);
   assert.ok(await B.$('#crosshair.target'), '准星应提示可抓');
+  await sleep(200); await shot(B, '41-target');
   await B.mouse.click(400, 300, { delay: 60 }); await sleep(400);
   assert.equal(await get(B, `views.get(${b}).holding`), -4);
   await B.evaluate('__game.input.pitch = 0'); await sleep(200);
@@ -102,10 +103,12 @@ await run(async () => {
 
   // 举手按住 2 秒锁定，松开仍举着，再按一次放下
   const arms = async () => (await get<number>(A, `views.get(${a}).buttons`)) & 32;
-  await A.keyboard.down('q'); await sleep(2200); await A.keyboard.up('q'); await sleep(150);
-  assert.ok(await arms(), '应锁定举手'); assert.equal(await A.$eval('#arms', (e) => e.textContent), '左手已锁定');
+  const icon = (side: string) => A.$eval(`#arm-${side}`, (e) => (e as SVGElement).dataset.state);
+  await A.keyboard.down('q'); await sleep(300); assert.equal(await icon('left'), 'raised'); await sleep(1900); await A.keyboard.up('q'); await sleep(150);
+  assert.ok(await arms(), '应锁定举手'); assert.equal(await icon('left'), 'locked'); assert.equal(await icon('right'), undefined);
+  await A.keyboard.down('e'); await sleep(200); await shot(A, '42-arm-icons'); await A.keyboard.up('e');
   await A.keyboard.press('q', { delay: 60 }); await sleep(150);
-  assert.ok(!await arms(), '再按一次应放下');
+  assert.ok(!await arms(), '再按一次应放下'); assert.equal(await icon('left'), undefined);
 
   // 文字聊天：打字时不会移动，对方头顶出现气泡
   const before = await view(A, a);
@@ -117,6 +120,8 @@ await run(async () => {
   assert.equal(await A.$eval('#said', (e) => e.textContent), 'hi www');
   assert.ok(await A.$('#chat[hidden]'));
   await aim(B, still.x, still.y + 1.3, still.z); await sleep(150); await shot(B, '10-bubble');
+  await A.keyboard.press('Enter'); await sleep(200); await shot(A, '45-chat-empty'); await A.keyboard.press('Escape'); await sleep(100);
+  if (!await A.evaluate('__game.input.active')) { await A.click('#resume', { delay: 20 }); await A.waitForFunction('__game.input.active'); }
 
   // 手柄：按布局逐个触发
   await A.evaluate(`(() => { const pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };

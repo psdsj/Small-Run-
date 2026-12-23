@@ -48,7 +48,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 1. `shared/world/props.ts`：`PropKind` 加一项。
 2. 摆放：属于关卡的写进它的 `layout.ts`，其余写进 `shared/world/island.ts` 的 `islandProps`。物品按数组顺序编号，小岛在前、关卡在后，所以往小岛加物品会让关卡物品的编号顺延；两端一起更新就没有影响，但不要在别处写死编号。
 3. `client/src/world/props.ts`：外观。**没有写外观的种类会被画成对讲机。**
-4. 左键有用途时：`server/room.ts` 的 `useTool`，以及 `client/src/main.ts` 里 `updateHands` 的提示。只在某一关有用的，写在该关的 `step` 和 `hint` 里。
+4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `step`。用法不给提示，效果要能从画面或声音看出来。
 
 除球以外都按单手工具处理：拿在右手，落地后很快停下。
 
@@ -110,5 +110,5 @@ git push origin main
 等第二个例子出现时再处理，现在拆只能靠猜：
 
 - `client/src/net/session.ts` 和 `client/src/player/avatar.ts` 直接引用第一关的 `touch.ts`（手贴在玻璃上的位置）。再有关卡需要手贴某个表面时，改成关卡接口的一部分。
-- 物品的外观、用途和提示分散在三处，见“加一种物品”。种类多了以后可以合并成一张表。
+- 物品的种类、外观和用途分散在三处，见“加一种物品”。种类多了以后可以合并成一张表。
 - 没有关卡进度、通关判定和重置；重建房间才会恢复初始状态。

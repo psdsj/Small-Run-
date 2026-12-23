@@ -1,8 +1,6 @@
 // 「起雾的玻璃」的画面：雾、水珠、笔迹和屋里的灯。数据来自服务器，规则见 server/levels/fog-glass.ts。
 import * as THREE from 'three';
-import { FILM_H, FILM_W, glassHit, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../../../shared/levels/fog-glass/pane.ts';
-import { FOG_SIDE } from '../../../../shared/levels/fog-glass/config.ts';
-import type { PropKind } from '../../../../shared/world/props.ts';
+import { FILM_H, FILM_W, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../../../shared/levels/fog-glass/pane.ts';
 import { DEV_TOOLS } from '../../../../shared/flags.ts';
 import type { LevelContext, LevelView } from '../level.ts';
 import { tuning, TuningPanel } from './tuning.ts';
@@ -98,22 +96,5 @@ export class FogGlassView implements LevelView {
     const { hot, cold, hold, ready } = this.pane, amount = this.amount;
     const stage = hot && cold ? (amount > 0.999 ? '已凝满' : '起雾中') : !amount ? '无雾' : hold ? `停留中，还剩 ${hold} 秒` : '消散中';
     return `热水壶${hot ? '已就位' : '未靠近'} · 冰块${cold ? '已就位' : '未靠近'}\n雾 ${Math.round(amount * 100)}% · ${stage} · ${ready ? '可写' : '不可写'}`;
-  }
-
-  /** 拿着相应道具或空手对着玻璃时的提示 */
-  hint(kind: PropKind | null, eye: { x: number; y: number; z: number }, yaw: number, pitch: number) {
-    const { ready, hot, cold } = this.pane;
-    if (kind === 'kettle' || kind === 'ice') {
-      const [mine, other] = kind === 'kettle' ? [hot, cold] : [cold, hot];
-      if (ready) return kind === 'kettle' ? '玻璃上可以写字了' : '雾已结好，对面可以写字了';
-      if (!mine) return kind === 'kettle' ? '靠近玻璃，让它这一侧又热又湿' : '靠近玻璃，让它这一侧变冷';
-      if (!other) return kind === 'kettle' ? '玻璃另一侧还不够冷' : '玻璃另一侧还不够热';
-      return `正在起雾 ${Math.floor(this.amount * 100)}%`;
-    }
-    const hit = glassHit(eye, yaw, pitch, tuning.touchReach);
-    if (!kind && eye.x * FOG_SIDE < 0 && ready && glassHit({ ...eye, x: -eye.x }, -yaw, pitch, tuning.touchReach)) return '雾结在对面那一侧，这边写不了';
-    if (kind === 'cloth') return hit ? '按住左键擦玻璃' : '';
-    if (kind || !hit) return '';
-    return this.pane.canWrite(hit.u, hit.v) ? '按住左键写画' : this.amount > 0.02 ? '雾还太薄，写不上去' : '';
   }
 }

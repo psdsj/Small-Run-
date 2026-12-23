@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LONG_PRESS, pickTarget, WINDUP } from '../../shared/player/interact.ts';
-import { propSpawns, roomAt, solidsNear, turnstileAt } from '../../shared/world/map.ts';
+import { propSpawns, roomAt, solidsNear } from '../../shared/world/map.ts';
 import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
 import { Btn, eyeHeight } from '../../shared/player/sim.ts';
@@ -74,17 +74,13 @@ const input = new Input(canvas, (active) => { $('pause').hidden = active || !ses
 input.onMute = () => voice.toggleMute();
 const hasBots = () => roster.some((p) => p.bot);
 function toggleBots() {
-  const on = !hasBots();
-  net?.send({ t: 'bots', on });
-  notice(on ? '模拟玩家来了：广场北侧、桥上和海里，可以抱、可以抢球' : '模拟玩家已离开');
+  net?.send({ t: 'bots', on: !hasBots() });
 }
 if (DEV_TOOLS) { input.onBots = toggleBots; dev!.bots.onclick = toggleBots; }
 function setView(third: boolean, orbit: boolean) {
   if (third && !thirdPerson) cameraDistance = 0; // 从眼睛处平滑拉远
   thirdPerson = third;
   input.orbit = orbit ? { yaw: input.yaw + Math.PI - 0.5, pitch: -0.15 } : null; // 先从斜前方看
-  $('view-hint').textContent = orbit ? '环绕预览：鼠标转镜头，人物朝向不变 · 滚轮缩放 · R 返回'
-    : third ? '第三人称 · 滚轮缩放 · R 环绕预览 · T 返回' : '';
   $('crosshair').hidden = orbit;
 }
 input.onToggleView = () => setView(!thirdPerson, false);
@@ -104,7 +100,7 @@ for (const [to, e] of environments.entries()) {
 function noticePlace(x: number) {
   const e = environmentAt(x);
   if (e === here) return;
-  if (here) { input.yaw = e.spawn.yaw; input.pitch = 0; cameraDistance = 0; notice(`${e.name} · ${e.about}`); }
+  if (here) { input.yaw = e.spawn.yaw; input.pitch = 0; cameraDistance = 0; }
   here = e;
   for (const b of $('places').children as HTMLCollectionOf<HTMLElement>) b.setAttribute('aria-current', String(b.dataset.env === e.id));
 }
@@ -126,11 +122,8 @@ function showChat(id: number, text: string) {
   avatars.get(id)?.avatar.say(text);
   // [原版] 拿着对讲机打字，其他拿着对讲机的人也能收到
   const views = session?.views, mine = session && views?.get(session.id), theirs = views?.get(id);
-  if (id !== session?.id && isRadio(mine?.holding) && isRadio(theirs?.holding)) text = `对讲机 · ${roster.find((p) => p.id === id)?.name ?? ''}：${text}`;
+  if (id !== session?.id && isRadio(mine?.holding) && isRadio(theirs?.holding)) text = `${roster.find((p) => p.id === id)?.name ?? ''}：${text}`;
   else if (id !== session?.id) return;
-  notice(text);
-}
-function notice(text: string) {
   $('said').textContent = text; $('said').hidden = false; clearTimeout(saidTimer); saidTimer = window.setTimeout(() => { $('said').hidden = true; }, 3000);
 }
 let saidTimer = 0;
@@ -169,7 +162,7 @@ async function start(room: string | null) {
   starting = false;
   net = new Net({ name: nameInput.value, color }, room, {
     message: onMessage,
-    lost: () => { $('banner').textContent = '连接断开，正在重连…'; $('banner').hidden = false; },
+    lost: () => { $('offline').hidden = false; },
     closed: (reason) => toLobby(ERRORS[reason]),
   }, (DEV_TOOLS || import.meta.env.DEV) && Number(params.get('lag')) || 0);
 }
@@ -223,7 +216,7 @@ function onMessage(msg: ServerMsg) {
     ice = msg.ice; tunable = msg.tunable; invite = msg.invite;
     session = new Session(msg.id, (c) => net?.send({ t: 'c', c }));
     $('room-code').textContent = msg.room;
-    $('banner').hidden = true;
+    $('offline').hidden = true;
     if (first) {
       const url = new URL(location.href);
       url.searchParams.set('room', msg.room);
@@ -239,6 +232,7 @@ function onMessage(msg: ServerMsg) {
     if (DEV_TOOLS) dev!.bots.textContent = hasBots() ? '移走模拟玩家' : '放入模拟玩家';
     const others = roster.filter((p) => p.id !== session?.id && !p.bot).map((p) => p.id); // 模拟玩家不说话，不建语音连接
     if (fresh) { fresh = false; voice.joined(others, ice); } else voice.keepOnly(new Set(others));
+    $('hud').style.setProperty('--mine', COLORS[roster.find((p) => p.id === session?.id)?.color ?? 0]);
     $('roster').replaceChildren(...roster.map((p) => {
       const li = document.createElement('li'), dot = document.createElement('i');
       dot.style.background = COLORS[p.color];
@@ -272,24 +266,34 @@ function updateVoice(me: View) {
     const id = Number(li.dataset.id);
     li.classList.toggle('talking', (id === s.id ? voice.myLevel : voice.level(id)) > 0.08);
   }
-  $('mic').textContent = MIC[voice.mic];
+  if ($('mic').dataset.state === voice.mic) return;
   $('mic').dataset.state = voice.mic;
+  $('mic').ariaLabel = MIC[voice.mic];
+  // 图标说不清为什么不能用，原因写在菜单里
+  $('mic-note').hidden = voice.mic !== 'denied' && voice.mic !== 'insecure';
+  $('mic-note').textContent = MIC[voice.mic];
 }
 const MIC: Record<MicState, string> = {
-  on: '麦克风已开 · V 静音', muted: '已静音 · V 恢复', pending: '', denied: '没有麦克风，只能听', insecure: '当前网址不能用麦克风，请用 https 链接打开',
+  on: '麦克风已开', muted: '麦克风已静音', pending: '', denied: '没有可用的麦克风，只能听。请检查设备和浏览器的麦克风权限，再刷新页面。', insecure: '当前网址不能用麦克风，请用 https 链接打开。',
 };
 
-let windup = 0, wasHolding = 0;
-/** 蓄力条，以及手中工具的用法提示 */
-function updateHands(me: View, dt: number) {
-  if (wasHolding && !me.holding && turnstileAt(me.x, me.y, me.z)) notice(wasHolding < 0 ? '转门不让带东西，已放在门口' : '转门一次只过一个人，队友留在了门口');
-  wasHolding = me.holding;
+const armIcons = [$('arm-left'), $('arm-right')];
+/** 左右上角的举手图标 */
+function showArms() {
+  for (const [i, state] of input.armStates.entries()) {
+    const icon = armIcons[i];
+    if (icon.dataset.state === (state ?? undefined)) continue;
+    if (state) icon.dataset.state = state; else delete icon.dataset.state;
+    icon.setAttribute('aria-label', `${i ? '右' : '左'}手${state === 'locked' ? '已锁定举起' : '举起'}`);
+  }
+}
+
+let windup = 0;
+/** 蓄力条 */
+function updateWindup(me: View, dt: number) {
   windup = me.holding < 0 && me.buttons & Btn.Drop ? Math.min(WINDUP, windup + dt) : 0;
   $('windup').hidden = windup < LONG_PRESS;
   $('windup').style.setProperty('--p', String(windup / WINDUP));
-  const kind = me.holding < 0 ? propSpawns[-me.holding - 1].kind : null;
-  $('hint').textContent = kind === 'torch' ? '左键 开关手电' : kind === 'radio' ? (session!.props.get(-me.holding)?.on ? '正在通话…' : [...session!.props.values()].some((p) => p.kind === 'radio' && p.on) ? '有人正在说话' : '按住左键说话')
-    : thirdPerson && input.orbit ? '' : levels.map((l) => l.hint(kind, { x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch)).find(Boolean) ?? '';
 }
 
 function syncAvatars(views: Map<number, View>, dt: number, night: number) {
@@ -358,7 +362,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     $('crosshair').classList.toggle('target', !me.holding && pickTarget({ ...me, id: session.id }, input.yaw, input.pitch, others, session.props.values()) !== 0);
     placeCamera(me, dt);
     updateVoice(me);
-    updateHands(me, dt);
+    updateWindup(me, dt);
     for (const [id, a] of avatars) a.avatar.showTag(camera.position, id === session.id);
     follow(me, camera);
   } else {
@@ -368,8 +372,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     camera.lookAt(0, 2, 0);
     follow({ x: 0, y: 0, z: 0 }, camera);
   }
-  const locked = input.armsLocked;
-  $('arms').textContent = locked[0] && locked[1] ? '双手已锁定' : locked[0] ? '左手已锁定' : locked[1] ? '右手已锁定' : '';
+  showArms();
   if (DEV_TOOLS && session && me && !dev!.debug.hidden && now > debugAt) {
     debugAt = now + 200;
     dev!.debug.textContent = `帧率 ${fps.toFixed(0)}   延迟 ${net!.rtt.toFixed(0)} ms   未确认指令 ${session.pendingCount}\n`

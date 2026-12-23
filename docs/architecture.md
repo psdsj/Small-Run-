@@ -71,16 +71,19 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 | `dev` | `true` | 开发，带调参、网络信息和模拟玩家 |
 | `main` | `false` | 给玩家的版本。这些功能不会打包进网页，服务器也不接受对应的消息 |
 
-发布时把 `dev` 合并进 `main`：
+发布时在 `dev` 上提交好改动，然后运行：
 
 ```
-git switch main
-git merge --no-ff dev
-npx tsc && npm test
+node scripts/release.mjs
+git push origin main
 ```
 
-- `main` 改过 `shared/flags.ts` 而 `dev` 没有再动那一行，所以合并会自动保留 `false`。
-- **不要把 `main` 合并进 `dev`**，否则 `dev` 的开关会被关掉。在 `main` 上做的紧急修复，用 `git cherry-pick` 带回 `dev`。
+脚本在单独的目录里合并 `dev`，去掉只属于 `dev` 的内容，关闭 `DEV_TOOLS`，检查类型和测试，全部通过才在 `main` 上提交。
+
+- `main` 只有游戏本身、启动器、测试和玩家看的 README。设计与约束文档（`AGENTS.md`、`CLAUDE.md`、`docs/`、`design-draft/`）只在 `dev`，清单在脚本开头的 `DEV_ONLY`。
+- README 只在 `dev` 上改。只给开发者看的段落放在 `<!-- dev -->` 和 `<!-- /dev -->` 之间，两个标记各占一行，发布时会去掉。
+- 不要手动把 `dev` 合并进 `main`：文档会跟着进去，或者产生冲突。
+- **不要把 `main` 合并进 `dev`**，否则 `dev` 的文档会被删掉、开关会被关掉。在 `main` 上做的紧急修复，用 `git cherry-pick` 带回 `dev`。
 - 开关与分支不符时，`test/flags.test.ts` 会失败。它还检查打包出的网页和服务器：新增测试功能时，把一段它独有的界面文字加进那份清单。
 - `main` 的源码里仍有 `server/bots.ts` 等文件，只是不会启用。删掉它们会让每次合并都产生冲突。
 

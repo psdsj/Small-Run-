@@ -15,6 +15,9 @@
 
 首次创建服务器时会自动安装依赖。游戏期间保持启动器开着（可以最小化），关闭它就会关闭服务器。它以正式模式运行，每次创建时重新构建网页；3000 端口不可用时自动换一个。命令行等价于 `npm run menu`。
 
+其他系统用命令行：先 `npm install`，再 `npm run build && npm start`，然后打开 http://localhost:3000。端口用 `PORT` 环境变量改。
+
+<!-- dev -->
 ### 开发
 
 改代码用命令行启动开发模式：代码改动自动生效。`dev` 分支带有[测试功能](#测试功能仅-dev-分支)，`main` 分支没有。
@@ -29,14 +32,16 @@ npm run test:browser   # 用真实 Chrome 页面联机，截图在 test/shots
 node test/browser-scenery.ts   # 只给各环境拍照，可加 mountain 或 valley 只拍一个
 ```
 
+<!-- /dev -->
+
 ### 端口报错 `listen EACCES`
 
 端口被 Windows 保留了（常见于 Hyper-V / WSL / Docker），并不是被别的程序占用。用 `netsh interface ipv4 show excludedportrange protocol=tcp` 可查看保留范围。
-启动器会自动避开；用命令行时先换端口：PowerShell 执行 `$env:PORT=8080`，再 `npm run dev`。
+启动器会自动避开；用命令行时先换端口：PowerShell 执行 `$env:PORT=8080`，再启动。
 
 ### 和朋友一起玩
 
-把启动器列出的地址发给朋友即可。开发模式启动时会打印局域网地址 `https://<本机IP>:3443`（换了端口时以打印的为准），游戏里的“复制邀请链接”给出的也是它。**朋友要用这个 https 地址**：浏览器只在 https 或 localhost 下开放麦克风。
+把启动器列出的地址发给朋友即可。用命令行启动时会打印局域网地址 `https://<本机IP>:3443`（换了端口时以打印的为准），游戏里的“复制邀请链接”给出的也是它。**朋友要用这个 https 地址**：浏览器只在 https 或 localhost 下开放麦克风。
 证书是本机自动生成的（存于 `.cert/`），朋友第一次打开会看到“连接不是私密连接”，点“高级 → 继续前往”即可。`HTTPS_PORT` 可改端口。
 
 公网部署时，在 3000 端口前加支持 WebSocket 的 HTTPS 反向代理。语音是玩家之间直连的，跨网络通常还需要 STUN/TURN 服务器：
@@ -87,6 +92,7 @@ node test/browser-scenery.ts   # 只给各环境拍照，可加 mountain 或 val
 
 菜单里的“画质”默认为自动：从高开始，连续 4 秒低于 40 帧就降一档，也可手动固定。
 
+<!-- dev -->
 ### 与原版的对应关系
 
 `shared/player/sim.ts`、`shared/player/interact.ts`、`server/room.ts` 中标注 **[原版]** 的数值读自 Big Walk 本地安装的参数：
@@ -95,7 +101,13 @@ node test/browser-scenery.ts   # 只给各环境拍照，可加 mountain 或 val
 按原版的行为自行实现的：抢夺、队友举在头顶、举手锁定、对讲机一次一人发话、说话时嘴动、夜里眼睛发光。
 自行设定的：加速度与空中转向、台阶高度、锁定所需的 2 秒、挣脱方式、球的弹性、长按的判定（0.2 秒）、隔墙时声音的变化、对讲机音效、16 分钟一昼夜。
 人物由代码里的球、胶囊和软管拼成，动作由公式和少量关键点算出，只参考原版的比例、周期和姿势；配色、眼睛和动作之间的过渡速度是自行设计的，游泳的划水只是近似。
+<!-- /dev -->
+
+### 素材来源
+
 本项目不包含原版的代码或素材。地面照片材质、枝叶贴图和岩石网格由 [Poly Haven](https://polyhaven.com) 的 CC0 素材加工而成。
+
+### 浏览器快捷键与鼠标手势
 
 **浏览器快捷键**：Ctrl+W、Ctrl+T、Ctrl+数字等会关闭或切换标签页。进入游戏时会全屏并锁定键盘来拦截（Esc、Alt+Tab、Win 键保留），仅 Chrome / Edge 且通过 localhost 或 HTTPS 访问时有效；
 其他情况下 Ctrl+W 会弹出离开确认，建议改用 C 蹲下。
@@ -104,7 +116,10 @@ node test/browser-scenery.ts   # 只给各环境拍照，可加 mountain 或 val
 
 ## 关卡
 
-- [起雾的玻璃](docs/levels/fog-glass.md)：出生点南侧的小屋，两人隔着玻璃合作。
+- **起雾的玻璃**：出生点南侧的小屋，两人隔着玻璃合作。
+
+<!-- dev -->
+规则和参数见 [docs/levels/fog-glass.md](docs/levels/fog-glass.md)。
 
 ## 参与开发
 
@@ -139,3 +154,4 @@ node test/browser-scenery.ts   # 只给各环境拍照，可加 mountain 或 val
 - 他们和真人一样可以抱起、踩头、推开；放下后会自己走回去。房间里所有人都能看到，也都能放入或移走；真人进来而房间已满时，他们会让出位置。
 
 行为在 `server/bots.ts`，要加动作就在 `createBots` 里加一行。
+<!-- /dev -->

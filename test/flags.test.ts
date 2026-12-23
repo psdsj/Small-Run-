@@ -11,7 +11,7 @@ test('main 分支关闭测试功能，dev 分支打开', (t) => {
   let branch = '';
   try { branch = execFileSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).trim(); } catch { /* 不在 git 仓库里 */ }
   if (branch !== 'main' && branch !== 'dev') return t.skip('不在 main 或 dev 上');
-  assert.equal(DEV_TOOLS, branch === 'dev', `${branch} 分支的 shared/flags.ts 不对，见 docs/architecture.md「分支」`);
+  assert.equal(DEV_TOOLS, branch === 'dev', `${branch} 分支的 shared/flags.ts 不对，见 dev 分支的 docs/architecture.md「分支」`);
 });
 
 test('打包出的网页只在开关打开时含有测试功能', async () => {

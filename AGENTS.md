@@ -42,7 +42,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 - **看到的就是碰到的**。碰撞和渲染读同一份 `Solid` 数据，不要另摆一份只有画面的墙。
 - **物品的顺序就是它的编号**。新物品加在末尾。
 - **消息格式不兼容时**，递增 `shared/protocol.ts` 的 `PROTOCOL_VERSION`。
-- **测试功能都用 `DEV_TOOLS` 包起来**（`shared/flags.ts`）。`dev` 分支为 `true`，`main` 为 `false`，两个分支只差这一行。客户端和服务器都要判断；界面在代码里创建，不写进 `index.html`。
+- **测试功能都用 `DEV_TOOLS` 包起来**（`shared/flags.ts`）。`dev` 分支为 `true`，`main` 为 `false`。客户端和服务器都要判断；界面在代码里创建，不写进 `index.html`。
 - **关卡的规则放在关卡自己的目录**，不要写进 `room.ts`、`sim.ts`、`main.ts`。
 - Node 直接运行 `.ts`：不能用 `enum`、构造函数参数属性等需要编译的语法，import 要带 `.ts` 后缀。
 - 注释和界面文字用中文。注释写原因和限制，不复述代码。
@@ -57,7 +57,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 | `shared/protocol.ts` | 两端之间的消息 |
 | `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`；`levels/` 是各关的服务器规则 |
 | `client/src/` | 主循环与界面 `main.ts`；`net/` 联机与语音，`player/` 人物与输入，`world/` 建筑、物品、光照，`env/` 自然景物，`levels/` 各关的画面 |
-| `scripts/` | Windows 启动器 |
+| `scripts/` | Windows 启动器；`release.mjs` 把 `dev` 发布到 `main` |
 | `test/` | `*.test.ts` 不需要浏览器；`browser*.ts` 用真实 Chrome 联机并截图 |
 
 已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)。
@@ -66,4 +66,5 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 - `npx tsc` 和 `npm test` 必须通过。
 - 改了画面、操作或联机，再跑 `npm run test:browser`，并查看 `test/shots` 里的截图。
+- 设计和约束文档只放在 `dev` 分支。发布到 `main` 用 `node scripts/release.mjs`，不要手动合并。
 - 玩家看得到的变化更新 README；关卡规则更新 `docs/levels/`；目录或接口变了更新本文件和 `docs/architecture.md`。

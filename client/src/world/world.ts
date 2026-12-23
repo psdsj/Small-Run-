@@ -1,0 +1,115 @@
+import * as THREE from 'three';
+import { NIGHT_FROM } from '../../../shared/world/day.ts';
+import { solids } from '../../../shared/world/map.ts';
+import { environmentAt } from '../../../shared/world/terrain.ts';
+import { FOG, Scenery } from '../env/index.ts';
+import { nature } from '../env/shared.ts';
+import { createSky } from '../env/sky.ts';
+
+const flat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color, flatShading: true });
+
+/** 每种形状+颜色合并成一个 InstancedMesh。 */
+function instances(geo: THREE.BufferGeometry, color: string, matrices: THREE.Matrix4[]) {
+  const mesh = new THREE.InstancedMesh(geo, flat(color), matrices.length);
+  matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+const SHADOW_REACH = 55, SHADOW_SIZE = [1024, 2048, 4096];
+
+export function createWorld(renderer: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene(), fog = scene.fog = new THREE.FogExp2('#ffffff', FOG.island), sky = createSky();
+  const ambient = new THREE.HemisphereLight('#dff3ff', '#b9a77c', 1);
+  const sun = new THREE.DirectionalLight('#fff1d6', 1);
+  sun.castShadow = true;
+  Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 260 });
+  sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0003;
+  scene.add(ambient, sun, sun.target, sky);
+
+  // 人造物：保持极简的几何体与纯色，只在小岛上
+  const box = new THREE.BoxGeometry(2, 1, 2), cyl = new THREE.CylinderGeometry(1, 1, 1, 24);
+  // 楔形：由方盒把 +Z 侧的顶边压到底部得到
+  const ramp = box.clone();
+  const p = ramp.getAttribute('position');
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0 && p.getZ(i) > 0) p.setY(i, -0.5);
+  ramp.computeVertexNormals();
+
+  const groups = new Map<string, { geo: THREE.BufferGeometry; color: string; list: THREE.Matrix4[] }>();
+  const put = (geo: THREE.BufferGeometry, color: string, m: THREE.Matrix4) => {
+    const k = geo.uuid + color, g = groups.get(k);
+    if (g) g.list.push(m); else groups.set(k, { geo, color, list: [m] });
+  };
+  const up = new THREE.Vector3(0, 1, 0);
+  const at = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number) =>
+    new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(up, yaw), new THREE.Vector3(sx, sy, sz));
+  for (const s of solids) {
+    if (s.glass || s.tree || s.rock) continue; // 玻璃由关卡自己画，树和岩石见 env/plants.ts
+    put(s.kind === 'box' ? box : s.kind === 'ramp' ? ramp : cyl, s.color, at(s.x, (s.y0 + s.y1) / 2, s.z, s.yaw, s.hx, s.y1 - s.y0, s.kind === 'cyl' ? s.hx : s.hz));
+  }
+  for (const g of groups.values()) scene.add(instances(g.geo, g.color, g.list));
+
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 0.04), flat('#f2c14e'));
+  flag.position.set(0.75, 6.1, -18);
+  flag.castShadow = true;
+  scene.add(flag);
+
+  // ---------- 环境：第一次走进去时生成，之后只切换显示 ----------
+  const built = new Map<string, Scenery>();
+  let current: Scenery | null = null, quality = 2;
+  function enter(x: number) {
+    const e = environmentAt(x);
+    let next = built.get(e.id);
+    if (!next) { built.set(e.id, next = new Scenery(e, renderer)); next.setQuality(quality); scene.add(next.group); }
+    if (next === current) return;
+    if (current) current.group.visible = false;
+    current = next; next.group.visible = true;
+    fog.density = FOG[e.id];
+  }
+  /** 0 低、1 中、2 高 */
+  function setQuality(level: number) {
+    quality = level;
+    for (const s of built.values()) s.setQuality(level);
+    sun.shadow.mapSize.setScalar(SHADOW_SIZE[level]);
+    sun.shadow.map?.dispose(); sun.shadow.map = null;
+  }
+  setQuality(quality);
+
+  const light = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(), over = new THREE.Vector3(), focus = new THREE.Vector3();
+  /** 阴影范围跟随玩家；按阴影贴图的像素对齐，移动时边缘才不闪。 */
+  const follow = (v: { x: number; y: number; z: number }, camera: THREE.Camera) => {
+    enter(v.x);
+    current!.follow(camera.position.x, camera.position.z);
+    sky.position.copy(camera.position);
+    const texel = SHADOW_REACH * 2 / sun.shadow.mapSize.x;
+    right.crossVectors(up, light).normalize(); over.crossVectors(light, right);
+    const a = Math.round((v.x * right.x + v.z * right.z) / texel) * texel, b = Math.round((v.x * over.x + v.y * over.y + v.z * over.z) / texel) * texel;
+    focus.set(0, 0, 0).addScaledVector(right, a).addScaledVector(over, b).addScaledVector(light, v.x * light.x + v.y * light.y + v.z * light.z);
+    sun.target.position.copy(focus);
+    sun.position.copy(focus).addScaledVector(light, 130);
+  };
+
+  const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const tone = (zenith: string, horizon: string, sunlight: string) => ({ zenith: new THREE.Color(zenith), horizon: new THREE.Color(horizon), sun: new THREE.Color(sunlight) });
+  const day = tone('#2f6cb0', '#b4cfe0', '#fff0d8'), moonlit = new THREE.Color('#5a74a8'), dusk = tone('#4d6795', '#dcae93', '#ffb884'), dark = tone('#070d1f', '#18243d', '#9dbaff');
+  /** 设置时刻（0–1，0 为清晨），返回夜晚的程度（0–1）。 */
+  const setTime = (t: number) => {
+    const night = smooth(NIGHT_FROM - 0.04, NIGHT_FROM + 0.03, t) * (1 - smooth(0.96, 1, t));
+    const glow = Math.max(smooth(NIGHT_FROM - 0.12, NIGHT_FROM - 0.04, t) * (1 - smooth(NIGHT_FROM - 0.02, NIGHT_FROM + 0.04, t)), t < 0.06 ? 1 - t / 0.06 : 0, smooth(0.95, 1, t));
+    nature.zenith.value.copy(day.zenith).lerp(dark.zenith, night).lerp(dusk.zenith, glow * 0.8);
+    nature.horizon.value.copy(day.horizon).lerp(dark.horizon, night).lerp(dusk.horizon, glow * 0.8);
+    fog.color.copy(nature.horizon.value);
+    sun.color.copy(day.sun).lerp(dark.sun, night).lerp(dusk.sun, glow);
+    sun.intensity = 3.6 - 2.9 * night;
+    ambient.color.copy(nature.zenith.value).lerp(nature.horizon.value, 0.85).lerp(moonlit, night);
+    ambient.groundColor.set('#7d7758').lerp(moonlit, night * 0.85);
+    ambient.intensity = 2.7 - 1.9 * night;
+    const a = (t / NIGHT_FROM) * Math.PI; // 太阳白天自东向西；夜里月亮停在高处
+    if (night > 0.5) light.set(-14, 42, 20); else light.set(Math.cos(a) * 36, 10 + 30 * Math.sin(a), 18);
+    light.normalize();
+    nature.sunDir.value.copy(light); nature.sunColor.value.copy(sun.color).multiplyScalar(1 - 0.75 * night);
+    nature.night.value = night; nature.time.value = performance.now() / 1000 % 3600;
+    return night;
+  };
+  return { scene, follow, setTime, setQuality };
+}

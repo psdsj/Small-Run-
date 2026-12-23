@@ -1,7 +1,8 @@
 // 模拟玩家：各自循环演示一类动作，方便在第三人称下查看。它们只产生按键指令，
 // 之后和真人走同一套模拟，所以可以被抱起、踩头、推挤、抢球。
-import { GROUND, propSpawns, solidsNear, terrainHeight } from '../shared/level.ts';
-import { Btn, type Command, DT, eyeHeight, type PlayerState } from '../shared/sim.ts';
+import { propSpawns, solidsNear } from '../shared/world/map.ts';
+import { GROUND, terrainHeight } from '../shared/world/terrain.ts';
+import { Btn, type Command, DT, eyeHeight, type PlayerState } from '../shared/player/sim.ts';
 import type { LiveProp } from './props.ts';
 
 const { Run, Jump, Crouch, Sit, Use, RaiseL, Drop, RaiseR } = Btn;

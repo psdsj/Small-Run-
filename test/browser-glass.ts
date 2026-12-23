@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'puppeteer-core';
+import { DEV_TOOLS } from '../shared/flags.ts';
 import { launch } from './harness.ts';
 
 const { open, play, idOf, walkTo, shot, run } = await launch(3979);
@@ -14,7 +15,7 @@ const grab = async (p: Page, id: number) => {
   assert.equal(await ev(p, '__game.session.views.get(__game.session.id).holding'), -id);
 };
 const putDown = async (p: Page) => { await p.mouse.click(400, 300, { button: 'right', delay: 60 }); await sleep(200); };
-const ink = (p: Page) => ev<number>(p, '__game.glass.pane.ink.reduce((n, v) => n + (v > 128), 0)');
+const ink = (p: Page) => ev<number>(p, '__game.levels[0].pane.ink.reduce((n, v) => n + (v > 128), 0)');
 
 await run(async () => {
   const A = await open('阿岩');
@@ -40,7 +41,7 @@ await run(async () => {
   }));
   const t0 = performance.now();
   await sleep(2200); await shot(A, '19-fogging');
-  await A.waitForFunction('__game.glass.pane.ready', { timeout: 8000 });
+  await A.waitForFunction('__game.levels[0].pane.ready', { timeout: 8000 });
   console.log(`就位后 ${((performance.now() - t0) / 1000).toFixed(1)} 秒可书写`);
   assert.ok(await ev<number>(A, `__game.voice.stats(${b}).gain`) < 0.001, '应完全隔音');
 
@@ -70,4 +71,27 @@ await run(async () => {
   for (const y of [2.45, 2.2, 1.95]) for (let z = 20.4; z < 21.55; z += 0.06) { await aim(A, -0.05, y, z); await sleep(18); }
   await shot(A, '22-wiping'); await A.mouse.up(); await sleep(200);
   assert.ok(await ink(B) < wrote * 0.05, `擦完还剩 ${await ink(B)} / ${wrote}`);
+
+  if (!DEV_TOOLS) { // main 分支没有调参面板
+    await A.keyboard.press('F4'); await sleep(300);
+    assert.equal(await A.$('#tuning'), null);
+    return;
+  }
+  // 调参面板：A 改参数，全房间生效；随后雾停留、消散
+  await A.keyboard.press('F4'); await sleep(300);
+  assert.ok(await A.$('#tuning:not([hidden])'));
+  for (const [key, value] of [['holdSeconds', 2], ['fadeSeconds', 3]] as const) {
+    await A.$eval(`#tuning input[type=number][data-key=${key}]`, (e, v) => { (e as HTMLInputElement).value = String(v); e.dispatchEvent(new Event('change')); }, value);
+  }
+  await sleep(300);
+  assert.equal(await ev(B, '__game.levels[0].pane.config.holdSeconds'), 2);
+  const before = await ev<number>(B, '__game.levels[0].amount');
+  await sleep(700); assert.equal(await ev<number>(B, '__game.levels[0].amount'), before, '停留期间不应变淡');
+  await sleep(2300); const fading = await ev<number>(B, '__game.levels[0].amount');
+  await shot(A, '25-tuning');
+  assert.ok(fading > 0.05 && fading < before - 0.1, `应正在消散：${before} → ${fading}`);
+  await sleep(2700); assert.equal(await ev<number>(B, '__game.levels[0].amount'), 0);
+  await sleep(1000); await A.mouse.click(650, 300); await sleep(500);
+  assert.ok(await ev(A, '__game.input.active') && await A.$('#tuning:not([hidden])'), '点画面应能继续走动，面板留着');
+  await A.keyboard.press('F4'); await sleep(100); assert.ok(await A.$('#tuning[hidden]'));
 });

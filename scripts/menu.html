@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BigWalk 启动器</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='21' r='10' fill='%233d6fb6'/><circle cx='16' cy='9' r='7' fill='%23e4572e'/></svg>">
+<style>
+/* 配色与控件样式同游戏大厅（client/src/style.css） */
+:root { --ink: #26303a; --paper: #f4efe6; --accent: #c8431c; font: 16px/1.5 system-ui, "Microsoft YaHei", sans-serif; color: var(--ink); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100dvh; background: var(--paper); }
+header { padding: 24px 24px 0; background: #a9d6e5; }
+main { max-width: 640px; margin: auto; padding: 24px; }
+h1, h2, p, ul, pre { margin: 0; }
+h1 { font-size: 32px; line-height: 1.1; }
+h2 { font-size: 16px; }
+nav { display: flex; gap: 4px; margin-top: 20px; }
+nav button { border: 0; border-radius: 10px 10px 0 0; padding: 10px 20px; }
+nav button[aria-selected="true"] { background: var(--paper); }
+section, #on { display: grid; gap: 16px; }
+label { display: grid; gap: 4px; }
+input { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: inherit; }
+button { font: inherit; font-weight: 600; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
+.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:hover { filter: brightness(1.08); }
+button:disabled { opacity: .6; cursor: default; }
+:focus-visible { outline: 3px solid #2b7cab; outline-offset: 2px; }
+.row { display: flex; gap: 8px; }
+.row > .primary { flex: 1; }
+ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+#addresses span { font-size: 14px; }
+#addresses input { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
+#rooms { gap: 4px; }
+#rooms b { letter-spacing: .12em; margin-right: 10px; }
+.on-air::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #3f8f4f; }
+.error { color: #b3261e; }
+.error:empty { display: none; }
+#gone { padding: 12px 24px; background: #fff; }
+.note, details { font-size: 14px; }
+summary { cursor: pointer; font-weight: 600; }
+details > * + * { margin-top: 8px; }
+#log { max-height: 220px; overflow: auto; padding: 10px 12px; background: #fff; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, Consolas, "Microsoft YaHei", monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>一起走走</h1>
+  <nav role="tablist">
+    <button type="button" role="tab" id="tab-host" aria-controls="host" aria-selected="true">创建服务器</button>
+    <button type="button" role="tab" id="tab-guest" aria-controls="guest" aria-selected="false">加入服务器</button>
+  </nav>
+</header>
+<p id="gone" class="error" role="alert" hidden>启动器已停止。请关闭本窗口，再重新双击“开始游戏”。</p>
+<main>
+  <section id="host" role="tabpanel" aria-labelledby="tab-host">
+    <p id="off">在这台电脑上开服，再把地址发给朋友，用浏览器打开就能玩。</p>
+    <button id="create" type="button" class="primary">创建服务器</button>
+    <p id="create-error" class="error" role="alert"></p>
+    <div id="on" hidden>
+      <p role="status" class="on-air">服务器运行中，把地址发给朋友：</p>
+      <ul id="addresses"></ul>
+      <p id="no-address" class="error" hidden>没有找到可用的网络，朋友暂时连不上你。请检查网络连接。</p>
+      <p id="no-vpn" class="note" hidden>局域网地址只有同一网络里的人能用。朋友在别处时，请双方先连上 Tailscale 等虚拟局域网，新地址会自动出现在这里。</p>
+      <div class="row"><button id="play" type="button" class="primary">进入游戏</button><button id="stop" type="button">关闭服务器</button></div>
+      <h2>在线玩家</h2>
+      <p id="nobody" class="note">还没有人。进入游戏创建房间后，把 4 位房间码告诉朋友。</p>
+      <ul id="rooms"></ul>
+      <details>
+        <summary>朋友打不开？</summary>
+        <p>浏览器提示“连接不是私密连接”是正常的，点“高级 → 继续前往”。</p>
+        <div id="firewall-help">
+          <p>一直连不上时，多半是防火墙拦住了。点下面的按钮，再在系统弹窗里选“是”。</p>
+          <button id="firewall" type="button" style="margin-top:8px">放行防火墙</button>
+        </div>
+      </details>
+    </div>
+    <details id="log-box" hidden><summary>日志</summary><pre id="log" tabindex="0"></pre></details>
+  </section>
+
+  <section id="guest" role="tabpanel" aria-labelledby="tab-guest" hidden>
+    <form id="join-form">
+      <label for="address">朋友发来的地址或邀请链接</label>
+      <div class="row" style="margin-top:4px">
+        <input id="address" autocomplete="off" spellcheck="false" placeholder="https://100.64.0.1:3443">
+        <button id="join" type="submit" class="primary" style="flex:none">加入</button>
+      </div>
+    </form>
+    <p id="join-error" class="error" role="alert"></p>
+    <p id="joined" role="status" hidden>已在浏览器中打开游戏。</p>
+    <p class="note">首次加入时，浏览器会提示“连接不是私密连接”，点“高级 → 继续前往”即可。</p>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = async (name, body) => {
+  try { return await (await fetch(`/api/${name}`, { method: 'POST', body })).json(); } catch { return { error: '启动器已停止。' }; }
+};
+const el = (tag, text = '') => { const e = document.createElement(tag); e.textContent = text; return e; };
+let running = false, shown = '', before = '';
+
+const tabs = [$('tab-host'), $('tab-guest')];
+function select(tab) {
+  for (const t of tabs) { t.ariaSelected = String(t === tab); t.tabIndex = t === tab ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = t !== tab; }
+}
+for (const t of tabs) {
+  t.onclick = () => select(t);
+  t.onkeydown = (e) => { if (/^Arrow(Left|Right)$/.test(e.key)) { const other = tabs.find((o) => o !== t); select(other); other.focus(); } };
+}
+select(tabs[0]);
+
+function addressRow(a) {
+  const li = el('li'), row = el('div'), field = el('input'), copy = el('button', '复制');
+  row.className = 'row';
+  field.readOnly = true; field.value = a.url; field.ariaLabel = `${a.label} 地址`;
+  field.onfocus = () => field.select();
+  copy.type = 'button';
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(a.url); copy.textContent = '已复制'; }
+    catch { field.select(); copy.textContent = '按 Ctrl+C'; }
+    setTimeout(() => { copy.textContent = '复制'; }, 1500);
+  };
+  row.append(field, copy); li.append(el('span', a.label), row);
+  return li;
+}
+
+function render(s) {
+  const starting = s.status === 'starting';
+  running = s.status === 'running';
+  $('gone').hidden = true;
+  $('off').hidden = $('create').hidden = running;
+  $('on').hidden = !running;
+  $('create').disabled = starting;
+  $('create').textContent = starting ? s.step : '创建服务器';
+  $('create-error').textContent = s.error;
+
+  const log = $('log'), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 8, text = s.log.join('\n');
+  if (log.textContent !== text) { log.textContent = text; if (atEnd) log.scrollTop = log.scrollHeight; }
+  $('log-box').hidden = !text;
+  if (s.status !== before && (starting || s.status === 'error')) $('log-box').open = s.status === 'error'; // 出错时直接展开
+  before = s.status;
+
+  if (!running) { shown = ''; return; }
+  $('firewall-help').hidden = !s.windows;
+  $('no-address').hidden = s.addresses.length > 0;
+  $('no-vpn').hidden = !s.addresses.length || s.addresses.some((a) => a.vpn);
+  const rooms = s.rooms.filter((r) => r.players.length);
+  $('nobody').hidden = rooms.length > 0;
+  $('rooms').replaceChildren(...rooms.map((r) => { const li = el('li'); li.append(el('b', r.code), r.players.join('、')); return li; }));
+  const key = JSON.stringify(s.addresses);
+  if (key !== shown) { shown = key; $('addresses').replaceChildren(...s.addresses.map(addressRow)); } // 没变就不重建，免得打断选中和“已复制”
+}
+
+const events = new EventSource('/api/events');
+events.onmessage = (e) => render(JSON.parse(e.data));
+events.onerror = () => { running = false; $('gone').hidden = false; $('on').hidden = true; $('create').hidden = false; $('create').disabled = true; };
+addEventListener('beforeunload', (e) => { if (running) e.preventDefault(); }); // 关窗口会关服务器，先确认
+
+$('create').onclick = () => { $('create').disabled = true; void post('create'); };
+$('play').onclick = () => post('play');
+$('stop').onclick = () => { if (confirm('关闭后，正在玩的人都会断开。确定关闭服务器？')) void post('stop'); };
+$('firewall').onclick = () => post('firewall');
+try { $('address').value = localStorage.getItem('address') ?? ''; } catch {}
+$('join-form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('join').disabled = true; $('join').textContent = '连接中…'; $('join-error').textContent = ''; $('joined').hidden = true;
+  const r = await post('join', $('address').value);
+  if (r.url) { try { localStorage.setItem('address', $('address').value.trim()); } catch {} $('joined').hidden = false; }
+  else $('join-error').textContent = r.error;
+  $('join').disabled = false; $('join').textContent = '加入';
+};
+</script>
+</body>
+</html>

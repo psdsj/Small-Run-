@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CELL, GRID_N, gridHeight, GROUND, HALF, solids, terrainHeight } from '../shared/level.ts';
-import { Btn, type Command, CROUCH_H, carryRiders, createState, isSwimming, type PlayerState, RADIUS, STAND_H, stepPlayer, TICK } from '../shared/sim.ts';
+import { solids } from '../shared/world/map.ts';
+import { GROUND, terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
+import { Btn, type Command, CROUCH_H, carryRiders, createState, isSwimming, type PlayerState, RADIUS, STAND_H, stepPlayer, TICK } from '../shared/player/sim.ts';
 
 const put = (id: number, x: number, y: number, z: number) => Object.assign(createState(id), { x, y, z });
 const world = (...ps: PlayerState[]) => new Map(ps.map((p) => [p.id, p]));
@@ -15,7 +16,7 @@ function run(p: PlayerState, w: Map<number, PlayerState>, seconds: number, cmd: 
   }
 }
 const near = (a: number, b: number, eps = 0.02) => assert.ok(Math.abs(a - b) < eps, `${a} ≉ ${b}`);
-const EAST = -Math.PI / 2;
+const EAST = -Math.PI / 2, { grid } = environments[0];
 
 test('走、跑速度，斜向不加速', () => {
   for (const [buttons, mx, v] of [[0, 0, 2], [Btn.Run, 0, 3.5], [Btn.Run, 1, 3.5], [Btn.Crouch, 0, 1], [Btn.Crouch | Btn.Run, 0, 2.5]] as const) {
@@ -109,13 +110,13 @@ test('玩家互相阻挡但能挤过去，重叠会分开', () => {
 
 test('地形坡度都走得动；深水里浮着游，游不出边界', () => {
   let steep = 0;
-  for (let j = 0; j < GRID_N - 1; j++) for (let i = 0; i < GRID_N - 1; i++) {
-    if (gridHeight(i, j) < -1.6) continue;
-    steep = Math.max(steep, Math.abs(gridHeight(i + 1, j) - gridHeight(i, j)) / CELL, Math.abs(gridHeight(i, j + 1) - gridHeight(i, j)) / CELL);
+  for (let j = 0; j < grid.n - 1; j++) for (let i = 0; i < grid.n - 1; i++) {
+    if (grid.get(i, j) < -1.6) continue;
+    steep = Math.max(steep, Math.abs(grid.get(i + 1, j) - grid.get(i, j)) / grid.cell, Math.abs(grid.get(i, j + 1) - grid.get(i, j)) / grid.cell);
   }
   assert.ok(steep < 1, `最陡 ${steep}`);
   const p = put(1, 60, terrainHeight(60, 0), 0);
-  run(p, world(p), 40, { mz: 1, yaw: EAST }, () => assert.ok(Math.abs(p.x) < HALF - 5 && p.y > -1));
+  run(p, world(p), 40, { mz: 1, yaw: EAST }, () => assert.ok(Math.abs(p.x) < grid.half - 5 && p.y > -1));
   assert.ok(isSwimming(p));
   run(p, world(p), 40, { mz: 1, yaw: -EAST, buttons: Btn.Run });
   assert.ok(!isSwimming(p) && p.y > 0.5, '应能游回岸上');

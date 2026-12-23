@@ -1,18 +1,21 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
-import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke } from '../shared/glass.ts';
-import { DAY_MINUTES, DOOR, type PropKind, roomAt, terrainHeight, turnstileAt } from '../shared/level.ts';
-import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, WINDUP } from '../shared/interact.ts';
-import { Btn, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/sim.ts';
+import { DEV_TOOLS } from '../shared/flags.ts';
+import { DAY_MINUTES } from '../shared/world/day.ts';
+import { roomAt, turnstileAt } from '../shared/world/map.ts';
+import { terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
+import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, WINDUP } from '../shared/player/interact.ts';
+import { Btn, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/player/sim.ts';
 import { type Bot, createBots } from './bots.ts';
+import { createLevels } from './levels/index.ts';
 import { createProps, type LiveProp, placeProp, stepProp } from './props.ts';
 
 const RESUME_MS = 60_000;      // 断线后保留角色多久
 const EMPTY_ROOM_MS = 120_000; // 空房间保留多久
 const MAX_QUEUE = 20;          // 积压超过此数的旧指令直接丢弃，避免延迟越积越高
 const CHAT_INTERVAL_MS = 300;
-const FILM_EVERY = 6;          // 每 6 个 tick 发一次起雾程度 = 10Hz
+const FIXED_DAY = DEV_TOOLS || process.argv.includes('--dev') ? process.env.TIME_OF_DAY : undefined; // 测试用：固定在某个时刻
 const CUSHION = 3;             // 指令断流后先攒够这么多再继续，之后就能吸收同等程度的网络抖动
 const CUSHION_WAIT = 4;        // 但最多等这么多 tick
 const CUSHION_MAX = 8;         // 积压超过此数就两倍速消化
@@ -30,7 +33,6 @@ interface Player {
   talking: boolean;  // 正按着对讲机的通话键
   dropTicks: number; // 丢弃键已按住多久；0 = 未按
   chatAt: number;
-  touch: [number, number] | null; // 手指或布上一刻在玻璃上的位置（毫米）
 }
 
 export const send = (ws: WebSocket, msg: ServerMsg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
@@ -44,9 +46,7 @@ export class Room {
   private players = new Map<number, Player>();
   private world = new Map<number, PlayerState>(); // 只含在线玩家和模拟玩家
   private props = createProps();
-  private pane = new Pane();
-  private strokes: Stroke[] = [];                  // 尚未发出的笔画
-  private filmSent = '';
+  private levels = createLevels({ props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg) });
   private speaker = 0;                             // 正占用对讲机频道的玩家（半双工）
   private born = performance.now();
   private tickNo = 0;
@@ -67,9 +67,8 @@ export class Room {
     p.ws = ws; p.name = name; p.color = color;
     p.queue = []; p.last.seq = 0; p.starved = 0; p.wait = 0; p.spare = Infinity;
     this.world.set(p.id, p.state);
-    send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite });
-    send(ws, { t: 'pane', ink: packInk(this.pane.ink) });
-    this.filmSent = ''; // 让新来的人也收到当前的雾
+    send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: DEV_TOOLS });
+    for (const l of this.levels) l.welcome((msg) => send(ws, msg));
     this.sendRoster();
     return p.id;
   }
@@ -79,12 +78,13 @@ export class Room {
     while (this.players.has(id)) id++;
     const p: Player = {
       id, token: randomBytes(16).toString('hex'), name, color, ws: null, leftAt: 0, bot, state: createState(id),
-      last: { seq: 0, buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }, queue: [], budget: 0, starved: 0, wait: 0, spare: Infinity, dropTicks: 0, talking: false, chatAt: -Infinity, touch: null,
+      last: { seq: 0, buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }, queue: [], budget: 0, starved: 0, wait: 0, spare: Infinity, dropTicks: 0, talking: false, chatAt: -Infinity,
     };
     this.players.set(id, p);
     return p;
   }
 
+  get online() { return this.humans.map((p) => p.name); }
   private get humans() { return [...this.players.values()].filter((p) => p.ws); }
 
   /** 还有空位吗？满了就让最后一个模拟玩家离开。 */
@@ -113,12 +113,17 @@ export class Room {
     this.players.delete(p.id);
   }
 
-  /** 离场：松开手里的，也从别人手里脱开 */
+  /** 离场 */
   private detach(p: Player) {
+    this.letGo(p);
+    for (const l of this.levels) l.forget(p.id);
+    this.world.delete(p.id);
+  }
+
+  private letGo(p: Player) {
     this.release(p, 0);
     const holder = this.players.get(p.state.held);
     if (holder) this.release(holder, 0);
-    this.world.delete(p.id);
   }
 
   leave(id: number, ws: WebSocket) {
@@ -139,13 +144,26 @@ export class Room {
       return;
     }
     if (msg.t === 'chat') return this.chat(p, msg.text);
-    if (msg.t === 'bots') return this.setBots(msg.on === true);
-    if (msg.t !== 'c' || !Array.isArray(msg.c)) return;
+    if (msg.t === 'bots') return DEV_TOOLS ? this.setBots(msg.on === true) : undefined;
+    if (msg.t === 'travel') return this.travel(p, msg.to);
+    if (msg.t === 'hello' || msg.t === 'ping') return;
+    if (msg.t !== 'c') { for (const l of this.levels) l.receive(msg); return; }
+    if (!Array.isArray(msg.c)) return;
     for (const w of msg.c.slice(0, 60)) {
       const c = unpackCommand(w);
       if (c && c.seq > (p.queue.at(-1)?.seq ?? p.last.seq)) p.queue.push(c);
     }
     if (p.queue.length > MAX_QUEUE) p.queue.splice(0, p.queue.length - MAX_QUEUE);
+  }
+
+  /** 前往另一个环境。手里的东西留在原处，免得道具被带走后别人解不了谜。 */
+  private travel(p: Player, to: unknown) {
+    if (!Number.isInteger(to) || !environments[to as number]) return;
+    this.letGo(p);
+    for (const q of this.world.values()) if (q.ride === p.id) q.ride = 0;
+    Object.assign(p.state, arrival(to as number, p.id), { vx: 0, vy: 0, vz: 0, ride: 0, daze: 0, grounded: true });
+    p.state.airTop = p.state.y;
+    for (const l of this.levels) l.forget(p.id);
   }
 
   private chat(p: Player, raw: unknown) {
@@ -178,9 +196,9 @@ export class Room {
     }
     for (const s of this.world.values()) if (!s.held) this.placeCarried(s);
     for (const b of this.props) if (!b.holder) stepProp(b, this.world.values());
-    this.pane.step(this.sourceOf('kettle'), this.sourceOf('ice'));
-    if (++this.tickNo % SNAPSHOT_EVERY === 0) this.sendSnapshots(now);
-    if (this.tickNo % FILM_EVERY === 0) this.sendFilm();
+    this.tickNo++;
+    for (const l of this.levels) l.tick(this.tickNo);
+    if (this.tickNo % SNAPSHOT_EVERY === 0) this.sendSnapshots(now);
   }
 
   private stepBot(p: Player, bot: Bot, scene: { humans: Player[]; props: LiveProp[] }) {
@@ -207,39 +225,19 @@ export class Room {
 
   /** 转门不让带东西：手里的物品或队友留在来的那一侧、门的旁边。from：这一步之前的 z */
   private checkTurnstile(p: Player, from: number) {
-    const s = p.state, door = s.holding && !s.held ? turnstileAt(s.x, s.y, s.z) : 0;
+    const s = p.state, door = s.holding && !s.held ? turnstileAt(s.x, s.y, s.z) : null;
     if (!door) return;
-    const target = s.holding, out = from < DOOR.z ? -1 : 1, toward = -Math.sign(door); // 放在两扇门之间的那片空地
+    const target = s.holding, out = from < door.z ? -1 : 1;
     this.release(p, 0);
     if (target < 0) {
       const b = this.props[-target - 1];
-      Object.assign(b, { x: door + toward * (DOOR.hx + 0.3 + b.r), y: s.y + b.r + 0.7, z: DOOR.z + out * (0.35 + b.r), vx: 0, vy: 1, vz: out * 0.8, asleep: false });
+      Object.assign(b, { x: door.x + door.aside * (door.hx + 0.3 + b.r), y: s.y + b.r + 0.7, z: door.z + out * (0.35 + b.r), vx: 0, vy: 1, vz: out * 0.8, asleep: false });
     } else {
       const o = this.world.get(target);
       if (!o) return;
-      const x = door + toward * (DOOR.hx + 0.5), z = DOOR.z + out * 0.6;
+      const x = door.x + door.aside * (door.hx + 0.5), z = door.z + out * 0.6;
       Object.assign(o, { x, y: Math.max(s.y, terrainHeight(x, z)), z, vx: 0, vy: 0, vz: 0 });
     }
-  }
-
-  /** 拿在手里、靠近玻璃的道具才起作用。 */
-  private sourceOf(kind: PropKind) {
-    const b = this.props.find((q) => q.spawn.kind === kind && q.holder);
-    return b ? sourceAt(b) : null;
-  }
-
-  /** 空手按住左键书写，拿着布则擦拭。 */
-  private touchGlass(p: Player, cmd: Command) {
-    const s = p.state, cloth = s.holding < 0 && this.props[-s.holding - 1].spawn.kind === 'cloth';
-    const able = cmd.buttons & Btn.Use && !s.daze && (!s.holding || cloth);
-    const hit = able ? glassHit({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch) : null;
-    if (!hit || (!cloth && !this.pane.canWrite(hit.u, hit.v))) { p.touch = null; return; }
-    const at: [number, number] = [Math.round(hit.u * 1000), Math.round(hit.v * 1000)], from = p.touch ?? at;
-    if (p.touch && !cloth && Math.hypot(at[0] - from[0], at[1] - from[1]) < 3) return; // 手没动
-    const stroke: Stroke = [...from, ...at, cloth ? CLOTH : FINGER];
-    this.pane.apply(stroke);
-    if (!p.touch || from[0] !== at[0] || from[1] !== at[1]) this.strokes.push(stroke);
-    p.touch = at;
   }
 
   private step(p: Player, cmd: Command) {
@@ -254,7 +252,7 @@ export class Room {
     const s = p.state, { x, y, z } = s, h = s.h;
     stepPlayer(s, cmd, this.world);
     this.checkTurnstile(p, z);
-    this.touchGlass(p, cmd);
+    for (const l of this.levels) l.step(p, cmd);
     if (s.daze && s.holding) this.release(p, 0); // 摔晕了会松手
     // 头顶高度的变化（含蹲起）也要传给上面的人；重生瞬移除外
     const dx = s.x - x, dy = s.y + s.h - y - h, dz = s.z - z;
@@ -352,23 +350,14 @@ export class Room {
       wire.push([id, r3(s.x), r3(s.y), r3(s.z), r3(yaw), r3(pitch), r3(s.h), buttons, s.grounded ? 1 : 0, s.ride, s.held, s.holding, r3(s.lift)]);
     }
     const props = this.props.map((b): WireProp => [b.id, r3(b.x), r3(b.y), r3(b.z), b.holder, r3(b.yaw), b.on ? 1 : 0]);
-    const fixed = process.env.TIME_OF_DAY; // 调试：固定在某个时刻
-    const day = fixed ? Number(fixed) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;
+    const day = FIXED_DAY ? Number(FIXED_DAY) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;
     const time = r3(now);
-    if (this.strokes.length) this.broadcast({ t: 'ink', s: this.strokes.splice(0) });
     for (const p of this.humans) {
       send(p.ws!, { t: 's', time, ack: p.last.seq, you: p.state, p: wire, b: props, day });
     }
   }
 
   private broadcast(msg: ServerMsg) { for (const p of this.humans) send(p.ws!, msg); }
-
-  private sendFilm() {
-    const { ready, heat, cold } = this.pane, r2 = (v: number) => Math.round(v * 100) / 100;
-    const msg: ServerMsg = { t: 'film', film: packFilm(this.pane.film), ready, heat: r2(heat), cold: r2(cold) }, key = JSON.stringify(msg);
-    if (key !== this.filmSent) this.broadcast(msg);
-    this.filmSent = key;
-  }
 
   private sendRoster() {
     const online = [...this.players.values()].filter((p) => p.ws || p.bot);
@@ -390,6 +379,9 @@ export class Rooms {
   }
 
   get(code: string) { return this.rooms.get(code.toUpperCase()); }
+
+  /** 各房间的在线真人，供启动器显示 */
+  summary() { return [...this.rooms.values()].map((r) => ({ code: r.code, players: r.online })); }
 
   tick(now: number) {
     for (const room of this.rooms.values()) {

@@ -2,3 +2,5 @@ node_modules
 dist
 test/shots
 .cert
+.launcher
+design-draft/inspiration.md

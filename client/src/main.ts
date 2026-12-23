@@ -1,41 +1,72 @@
 import * as THREE from 'three';
-import { LONG_PRESS, pickTarget, WINDUP } from '../../shared/interact.ts';
-import { probe, propSpawns, roomAt, solidsNear, terrainHeight, turnstileAt } from '../../shared/level.ts';
-import { Btn, eyeHeight } from '../../shared/sim.ts';
+import { LONG_PRESS, pickTarget, WINDUP } from '../../shared/player/interact.ts';
+import { propSpawns, roomAt, solidsNear, turnstileAt } from '../../shared/world/map.ts';
+import { probe } from '../../shared/world/solid.ts';
+import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
+import { Btn, eyeHeight } from '../../shared/player/sim.ts';
 import { COLORS, MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
-import { Avatar } from './avatar.ts';
-import { Glass } from './glass.ts';
-import { Props } from './props.ts';
-import { Turnstiles } from './turnstile.ts';
-import { Input } from './input.ts';
-import { Net } from './net.ts';
-import { Session, type View } from './session.ts';
-import { type MicState, Voice } from './voice.ts';
-import { createWorld } from './world.ts';
+import { DEV_TOOLS } from '../../shared/flags.ts';
+import { createDevTools } from './dev-tools.ts';
+import { Avatar } from './player/avatar.ts';
+import { createLevelViews } from './levels/index.ts';
+import { Props } from './world/props.ts';
+import { Turnstiles } from './world/turnstile.ts';
+import { Input } from './player/input.ts';
+import { Net } from './net/net.ts';
+import { Session, type View } from './net/session.ts';
+import { type MicState, Voice } from './net/voice.ts';
+import { createWorld } from './world/world.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
+const dev = DEV_TOOLS ? createDevTools() : null;
 
 // ---------- 渲染 ----------
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// 画布不要透明通道：枝叶边缘的半透明像素否则会透出网页底色
+const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ?? undefined;
+const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
 renderer.shadowMap.enabled = true;
-const { scene, follow, setTime } = createWorld();
-const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 400);
+renderer.toneMapping = THREE.NeutralToneMapping; // 压住天空和雪的高光，同时保持角色与道具的原色
+const { scene, follow, setTime, setQuality } = createWorld(renderer);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 2600);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
-resize();
+
+// 画质：自动时从高开始，帧率不够就降一档
+const QUALITY = ['低', '中', '高'];
+const savedQuality = localStorage.getItem('quality');
+let autoQuality = savedQuality === null, quality = autoQuality ? 2 : Math.max(0, Math.min(2, Number(savedQuality) || 0)), slow = 0;
+function applyQuality() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, [0.8, 1, 1.5][quality]));
+  setQuality(quality); resize();
+  $('quality').textContent = `画质：${autoQuality ? `自动（${QUALITY[quality]}）` : QUALITY[quality]}`;
+}
+$('quality').onclick = () => { // 自动 → 高 → 中 → 低 → 自动
+  if (autoQuality) { autoQuality = false; quality = 2; } else if (quality) quality--; else { autoQuality = true; quality = 2; }
+  if (autoQuality) localStorage.removeItem('quality'); else localStorage.setItem('quality', String(quality));
+  applyQuality();
+};
+/** 连续 4 秒低于 40 帧就降一档。切到后台再回来的那种长帧不算。 */
+function watchFrames(dt: number) {
+  if (!autoQuality || !quality || dt > 0.2) return;
+  slow = fps < 40 ? slow + dt : 0;
+  if (slow > 4) { slow = 0; quality--; applyQuality(); }
+}
+applyQuality();
 
 // ---------- 状态 ----------
+let fps = 60;
 let net: Net | null = null, session: Session | null = null, roster: RosterEntry[] = [];
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
-const props = new Props(scene), glass = new Glass(scene), turnstiles = new Turnstiles(scene);
+const props = new Props(scene), turnstiles = new Turnstiles(scene);
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), tuning: dev?.tuning ?? null });
+let tunable = false;
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
 
@@ -47,8 +78,7 @@ function toggleBots() {
   net?.send({ t: 'bots', on });
   notice(on ? '模拟玩家来了：广场北侧、桥上和海里，可以抱、可以抢球' : '模拟玩家已离开');
 }
-input.onBots = toggleBots;
-$('bots').onclick = toggleBots;
+if (DEV_TOOLS) { input.onBots = toggleBots; dev!.bots.onclick = toggleBots; }
 function setView(third: boolean, orbit: boolean) {
   if (third && !thirdPerson) cameraDistance = 0; // 从眼睛处平滑拉远
   thirdPerson = third;
@@ -60,6 +90,24 @@ function setView(third: boolean, orbit: boolean) {
 input.onToggleView = () => setView(!thirdPerson, false);
 input.onToggleOrbit = () => setView(true, !input.orbit);
 input.onZoom = (steps) => { zoom = Math.max(1.2, Math.min(8, zoom * 1.15 ** steps)); };
+
+// ---------- 前往其他环境 ----------
+let here: Environment | null = null;
+for (const [to, e] of environments.entries()) {
+  const b = document.createElement('button'), about = document.createElement('small');
+  b.type = 'button'; b.dataset.env = e.id; about.textContent = e.about;
+  b.append(e.name, about);
+  b.onclick = () => { net?.send({ t: 'travel', to }); input.lock(); };
+  $('places').append(b);
+}
+/** 到了新环境：面向最好看的方向，并在菜单里标出来 */
+function noticePlace(x: number) {
+  const e = environmentAt(x);
+  if (e === here) return;
+  if (here) { input.yaw = e.spawn.yaw; input.pitch = 0; cameraDistance = 0; notice(`${e.name} · ${e.about}`); }
+  here = e;
+  for (const b of $('places').children as HTMLCollectionOf<HTMLElement>) b.setAttribute('aria-current', String(b.dataset.env === e.id));
+}
 
 // ---------- 文字聊天：Enter 打开，Enter 发送 ----------
 const chat = $<HTMLInputElement>('chat');
@@ -123,12 +171,12 @@ async function start(room: string | null) {
     message: onMessage,
     lost: () => { $('banner').textContent = '连接断开，正在重连…'; $('banner').hidden = false; },
     closed: (reason) => toLobby(ERRORS[reason]),
-  }, Number(params.get('lag')) || 0);
+  }, (DEV_TOOLS || import.meta.env.DEV) && Number(params.get('lag')) || 0);
 }
 
 function toLobby(error = '') {
   net?.close();
-  net = null; session = null; roster = [];
+  net = null; session = null; roster = []; here = null;
   for (const a of avatars.values()) a.avatar.dispose();
   avatars.clear();
   props.update(new Map());
@@ -136,6 +184,7 @@ function toLobby(error = '') {
   input.stop();
   setView(false, false);
   $('hud').hidden = $('pause').hidden = true;
+  if (DEV_TOOLS) dev!.tuning.hidden = true;
   $('lobby').hidden = false;
   $('error').textContent = error;
   setBusy(false);
@@ -159,13 +208,19 @@ $('copy').onclick = async () => {
   catch { prompt('复制这个链接发给朋友：', link); } // 局域网 http 下没有剪贴板权限
   setTimeout(() => { $('copy').textContent = '复制邀请链接'; }, 1500);
 };
-addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); $('debug').hidden = !$('debug').hidden; } });
+if (DEV_TOOLS) addEventListener('keydown', (e) => {
+  if (e.code !== 'F4' || e.altKey || !session || !tunable) return;
+  e.preventDefault();
+  dev!.tuning.hidden = !dev!.tuning.hidden;
+  if (!dev!.tuning.hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
+});
+if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); dev!.debug.hidden = !dev!.debug.hidden; } });
 
 function onMessage(msg: ServerMsg) {
   if (msg.t === 'welcome') {
     const first = !session;
     fresh = true;
-    ice = msg.ice; invite = msg.invite;
+    ice = msg.ice; tunable = msg.tunable; invite = msg.invite;
     session = new Session(msg.id, (c) => net?.send({ t: 'c', c }));
     $('room-code').textContent = msg.room;
     $('banner').hidden = true;
@@ -181,7 +236,7 @@ function onMessage(msg: ServerMsg) {
     }
   } else if (msg.t === 'roster') {
     roster = msg.players;
-    $('bots').textContent = hasBots() ? '移走模拟玩家' : '放入模拟玩家';
+    if (DEV_TOOLS) dev!.bots.textContent = hasBots() ? '移走模拟玩家' : '放入模拟玩家';
     const others = roster.filter((p) => p.id !== session?.id && !p.bot).map((p) => p.id); // 模拟玩家不说话，不建语音连接
     if (fresh) { fresh = false; voice.joined(others, ice); } else voice.keepOnly(new Set(others));
     $('roster').replaceChildren(...roster.map((p) => {
@@ -193,8 +248,8 @@ function onMessage(msg: ServerMsg) {
     }));
   } else if (msg.t === 'rtc') void voice.receive(msg.from, msg.data as never);
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
-  else if (msg.t === 'pane' || msg.t === 'film' || msg.t === 'ink') glass.receive(msg);
   else if (msg.t === 's') session?.onSnapshot(msg);
+  else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
 }
 
 // Ctrl+W（蹲着前进）在非全屏时会触发关闭标签页，至少先弹出确认
@@ -234,7 +289,7 @@ function updateHands(me: View, dt: number) {
   $('windup').style.setProperty('--p', String(windup / WINDUP));
   const kind = me.holding < 0 ? propSpawns[-me.holding - 1].kind : null;
   $('hint').textContent = kind === 'torch' ? '左键 开关手电' : kind === 'radio' ? (session!.props.get(-me.holding)?.on ? '正在通话…' : [...session!.props.values()].some((p) => p.kind === 'radio' && p.on) ? '有人正在说话' : '按住左键说话')
-    : thirdPerson && input.orbit ? '' : glass.hint(kind, { x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch);
+    : thirdPerson && input.orbit ? '' : levels.map((l) => l.hint(kind, { x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch)).find(Boolean) ?? '';
 }
 
 function syncAvatars(views: Map<number, View>, dt: number, night: number) {
@@ -283,18 +338,20 @@ function placeCamera(v: View, dt: number) {
   camera.position.copy(eye).addScaledVector(look, -cameraDistance);
 }
 
-let last = performance.now(), idle = 0, fps = 60, debugAt = 0;
+let last = performance.now(), idle = 0, debugAt = 0;
 renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实际执行的时刻有早有晚，会让动作抖动
   const dt = Math.max(0, Math.min(0.25, (now - last) / 1000));
   last = now;
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
+  watchFrames(dt);
   input.poll(dt);
   if (session) session.update(dt, () => input.sample(), input);
   const me = session?.views.get(session.id);
   if (session && me) {
+    noticePlace(me.x);
     const night = setTime(session.day);
     syncAvatars(session.views, dt, night);
-    glass.update(dt, night);
+    for (const l of levels) l.update(dt, night);
     turnstiles.update(session.views.values(), dt);
     props.update(session.props);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
@@ -303,19 +360,19 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     updateVoice(me);
     updateHands(me, dt);
     for (const [id, a] of avatars) a.avatar.showTag(camera.position, id === session.id);
-    follow(me);
+    follow(me, camera);
   } else {
     idle += dt * 0.05;
     setTime(0.25);
     camera.position.set(Math.sin(idle) * 34, 15, Math.cos(idle) * 34);
     camera.lookAt(0, 2, 0);
-    follow({ x: 0, y: 0, z: 0 });
+    follow({ x: 0, y: 0, z: 0 }, camera);
   }
   const locked = input.armsLocked;
   $('arms').textContent = locked[0] && locked[1] ? '双手已锁定' : locked[0] ? '左手已锁定' : locked[1] ? '右手已锁定' : '';
-  if (session && me && !$('debug').hidden && now > debugAt) {
+  if (DEV_TOOLS && session && me && !dev!.debug.hidden && now > debugAt) {
     debugAt = now + 200;
-    $('debug').textContent = `帧率 ${fps.toFixed(0)}   延迟 ${net!.rtt.toFixed(0)} ms   未确认指令 ${session.pendingCount}\n`
+    dev!.debug.textContent = `帧率 ${fps.toFixed(0)}   延迟 ${net!.rtt.toFixed(0)} ms   未确认指令 ${session.pendingCount}\n`
       + `位置 ${me.x.toFixed(2)} ${me.y.toFixed(2)} ${me.z.toFixed(2)}\n`
       + `预测修正 ${session.correction.toFixed(4)} m（最大 ${session.maxCorrection.toFixed(4)}）`;
   }
@@ -335,4 +392,4 @@ function clearView(id: number) {
   }
   return clear / 81;
 }
-if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, glass, clearView } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, levels, clearView, renderer, scene, follow, setTime, get quality() { return quality; } } });

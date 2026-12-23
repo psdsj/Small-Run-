@@ -1,8 +1,8 @@
 // 客户端与服务器之间的消息定义。改动不兼容时递增 PROTOCOL_VERSION。
-import type { Stroke } from './glass.ts';
-import type { Command, PlayerState } from './sim.ts';
+import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
+import type { Command, PlayerState } from './player/sim.ts';
 
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 7;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -21,25 +21,29 @@ export type WirePlayer = [number, number, number, number, number, number, number
 /** [id, x, y, z, holder, yaw, on]。on：手电亮着，或对讲机正在发话 */
 export type WireProp = [number, number, number, number, number, number, 0 | 1];
 
+/** 各关卡自己的消息，用 | 并入。所有消息的 t 不能重名。 */
+export type LevelClientMsg = FogGlassClientMsg;
+export type LevelServerMsg = FogGlassServerMsg;
+
 export type ClientMsg =
+  | LevelClientMsg
   | { t: 'hello'; v: number; name: string; color: number; room: string | null; token: string | null }
   | { t: 'c'; c: WireCommand[] }
   | { t: 'chat'; text: string }
-  | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家
+  | { t: 'travel'; to: number }                                                // 前往某个环境，序号见 shared/world/terrain.ts
+  | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家，仅 DEV_TOOLS 时有效
   | { t: 'rtc'; to: number; data: unknown }
   | { t: 'ping'; n: number };
 
 export type ErrorCode = 'version' | 'no-room' | 'full' | 'bad-request' | 'replaced';
 
 export type ServerMsg =
-  | { t: 'welcome'; id: number; room: string; token: string; ice: unknown[]; invite: string | null }
+  | LevelServerMsg
+  | { t: 'welcome'; id: number; room: string; token: string; ice: unknown[]; invite: string | null; tunable: boolean }
   | { t: 'error'; code: ErrorCode }
   | { t: 'roster'; players: RosterEntry[] }
   | { t: 's'; time: number; ack: number; you: PlayerState; p: WirePlayer[]; b: WireProp[]; day: number }
   | { t: 'chat'; id: number; text: string }
-  | { t: 'pane'; ink: string }                                                 // 进房间时：玻璃上已有的笔迹
-  | { t: 'film'; film: string; ready: boolean; heat: number; cold: number }    // 起雾的程度，变化时 10Hz
-  | { t: 'ink'; s: Stroke[] }                                                  // 新的笔画与擦拭
   | { t: 'rtc'; from: number; data: unknown }
   | { t: 'pong'; n: number };
 

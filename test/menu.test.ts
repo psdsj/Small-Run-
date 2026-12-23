@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { request } from 'node:http';
+import type { NetworkInterfaceInfo } from 'node:os';
+import { after, before, test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { shareAddresses } from '../server/addresses.ts';
+// @ts-expect-error 启动脚本是普通 JS，没有类型
+import { parseAddress } from '../scripts/menu.mjs';
+
+const MENU = 'http://127.0.0.1:3965', PORT = 3966;
+const env = { ...process.env, NO_OPEN: '1', MENU_PORT: '3965', PORT: String(PORT), HTTPS_PORT: '' };
+let menu: ChildProcess;
+before(async () => {
+  menu = spawn(process.execPath, ['scripts/launch.mjs'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  await once(menu.stdout!, 'data');
+});
+after(() => { menu.kill(); });
+
+const post = async (path: string, body = '') => (await fetch(MENU + path, { method: 'POST', body, headers: { Origin: MENU } })).json();
+const state = async () => (await fetch(`${MENU}/api/state`)).json();
+const up = () => fetch(`http://localhost:${PORT}/`).then((r) => r.ok, () => false);
+async function until(ok: () => Promise<boolean>) { for (let i = 0; i < 300; i++) { if (await ok()) return; await sleep(100); } throw new Error('等待超时'); }
+
+test('地址：虚拟局域网在前，排除别人连不上的网卡', () => {
+  const ip = (address: string, internal = false) => [{ address, family: 'IPv4', internal } as NetworkInterfaceInfo];
+  assert.deepEqual(shareAddresses({
+    '蓝牙网络连接': ip('169.254.1.1'), 'vEthernet (WSL (Hyper-V firewall))': ip('172.20.0.1'), Meta: ip('198.18.0.1'), lo: ip('127.0.0.1', true),
+    '以太网': ip('192.168.1.5'), Tailscale: ip('100.80.1.2'), 'ZeroTier One [abc]': ip('10.147.1.2'),
+  }).map((a) => [a.address, a.vpn]), [['100.80.1.2', true], ['10.147.1.2', true], ['192.168.1.5', false]]);
+});
+
+test('加入：识别 IP、端口、完整邀请链接', () => {
+  assert.equal(parseAddress(' 100.80.1.2 '), 'https://100.80.1.2:3443/');
+  assert.equal(parseAddress('100.80.1.2：3653'), 'https://100.80.1.2:3653/');
+  assert.equal(parseAddress('https://100.80.1.2:3443/?room=ABCD'), 'https://100.80.1.2:3443/?room=ABCD');
+  assert.equal(parseAddress('play.example.com'), 'https://play.example.com/');
+  for (const bad of ['', '你 好', 'javascript:alert(1)', 'file:///c:/x']) assert.equal(parseAddress(bad), null, bad);
+});
+
+test('其他网站不能操作启动页', async () => {
+  assert.equal((await fetch(`${MENU}/api/create`, { method: 'POST', headers: { Origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await fetch(`${MENU}/api/create`, { method: 'POST' })).status, 403);
+  const rebinding = request(`${MENU}/api/state`, { headers: { Host: 'evil.example:3965' } }).end();
+  const [res] = await once(rebinding, 'response');
+  res.resume();
+  assert.equal(res.statusCode, 403);
+  assert.equal((await state()).status, 'idle');
+});
+
+test('创建、检查地址、关闭、再创建；启动器被杀时服务器一起退出', async () => {
+  assert.equal((await post('/api/create')).status, 'starting');
+  await until(async () => (await state()).status !== 'starting');
+  const s = await state();
+  assert.equal(s.status, 'running', s.error);
+  assert.ok(await up());
+  assert.deepEqual(await post('/api/join', `https://localhost:${s.httpsPort}/?room=ABCD`), { url: `https://localhost:${s.httpsPort}/?room=ABCD` });
+  assert.match((await post('/api/join', 'http://127.0.0.1:1')).error, /连不上/);
+  assert.match((await post('/api/join', MENU)).error, /不是 BigWalk/);
+
+  assert.equal((await post('/api/stop')).status, 'idle');
+  assert.equal(await up(), false);
+  await post('/api/create'); await post('/api/stop'); // 启动途中取消
+  assert.equal((await state()).status, 'idle');
+
+  await post('/api/create');
+  await until(async () => (await state()).status === 'running');
+  menu.kill();
+  await until(async () => !await up());
+});

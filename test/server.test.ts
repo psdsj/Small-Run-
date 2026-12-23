@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import WebSocket from 'ws';
 import { PROTOCOL_VERSION, type ServerMsg } from '../shared/protocol.ts';
+import { environmentAt, environments, terrainHeight } from '../shared/world/terrain.ts';
 
 const PORT = 3977;
 let server: ChildProcess;
@@ -82,4 +83,20 @@ test('畸形消息不会弄垮服务器', async () => {
   const s = await (await d.wait('welcome'), d.wait('s'));
   assert.ok(Number.isFinite(s.you.x));
   d.ws.close(); a.ws.close();
+});
+
+test('可以前往每个环境；无效的目的地被忽略', async () => {
+  const a = await client(); a.hello(null);
+  await a.wait('s');
+  for (const [to, e] of environments.entries()) {
+    a.send({ t: 'travel', to }); await sleep(150);
+    const { you } = a.last('s')!;
+    assert.equal(environmentAt(you.x), e);
+    assert.ok(Math.abs(you.y - terrainHeight(you.x, you.z)) < 0.3);
+  }
+  const { x } = a.last('s')!.you;
+  for (const to of [99, -1, 0.5, 'x', null]) a.send({ t: 'travel', to });
+  await sleep(150);
+  assert.equal(a.last('s')!.you.x, x);
+  a.ws.close();
 });

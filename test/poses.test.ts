@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as P from '../client/src/poses.ts';
+import * as P from '../client/src/player/poses.ts';
 
 const gaits = [[2, 0, 1, 0], [3.5, 0, 1, 0], [1.2, 0, 1, 0], [2, 1, 0, 0], [3.5, -1, 0, 0], [2, 0, -1, 0], [3.5, Math.SQRT1_2, Math.SQRT1_2, 0], [1, 0, 1, 1], [2.5, 0, 1, 1], [2.7, 0.6, -0.8, 0.5]]
   .map(([speed, fx, fz, crouch]) => ({ speed, fx, fz, crouch }));

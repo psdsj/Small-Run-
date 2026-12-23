@@ -1,8 +1,7 @@
 // 启动前检查：Node 版本、依赖是否装全、端口能否监听。只用 Node 自带模块，因为运行时依赖可能还没装。
-//   node scripts/launch.mjs           一键启动（启动服务器.bat）：自动装依赖、自动换端口、打开浏览器
+//   node scripts/launch.mjs           打开启动器窗口（开始游戏.vbs）：创建或加入服务器，见 menu.mjs
 //   node scripts/launch.mjs --check   只检查，有问题时说明原因并以 1 退出；加 --prod 则按 npm start 的需要检查
-import { spawn, spawnSync } from 'child_process';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { get } from 'http';
 import { createServer } from 'net';
 import { dirname, join } from 'path';
@@ -14,7 +13,14 @@ const checkOnly = process.argv.includes('--check'), prod = process.argv.includes
 const CANDIDATES = [3000, 3210, 4173, 5180, 8080, 8787, 9000, 18080];
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
-const die = (...lines) => { console.error('\n[错误] ' + lines.join('\n       ') + '\n'); process.exit(1); };
+const die = (...lines) => {
+  console.error('\n[错误] ' + lines.join('\n       ') + '\n');
+  if (process.env.BIGWALK_WINDOW) { // 没有命令行窗口可看：交给 开始游戏.vbs 弹窗显示
+    mkdirSync(join(root, '.launcher'), { recursive: true });
+    writeFileSync(join(root, '.launcher', 'error.txt'), '\ufeff' + lines.join('\r\n'), 'utf16le');
+  }
+  process.exit(1);
+};
 
 function checkNode() {
   const need = readJson(join(root, 'package.json')).engines.node.replace(/^>=/, '');
@@ -35,14 +41,8 @@ function badPackages() {
 const brief = (list) => list.slice(0, 5).join('、') + (list.length > 5 ? ` 等 ${list.length} 个` : '');
 
 function checkPackages() {
-  let bad = badPackages();
-  if (!bad.length) return;
-  if (checkOnly) die(`依赖缺失或版本不符：${brief(bad)}`, '请先运行 npm install。');
-  console.log(existsSync(join(root, 'node_modules')) ? `依赖缺失或版本不符（${brief(bad)}），正在安装...` : '首次运行，正在安装依赖...');
-  const r = spawnSync('npm install --include=dev', { cwd: root, stdio: 'inherit', shell: true });
-  if (r.status !== 0) die('依赖安装失败，原因见上方 npm 输出。', '如果是网络问题，可换用国内镜像后重试：npm config set registry https://registry.npmmirror.com');
-  bad = badPackages();
-  if (bad.length) die(`安装后仍有依赖不正确：${brief(bad)}`, '请删除 node_modules 文件夹后重试。');
+  const bad = badPackages();
+  if (bad.length) die(`依赖缺失或版本不符：${brief(bad)}`, '请先运行 npm install。');
 }
 
 /** 尝试监听（与服务器用同样的方式），返回错误码；可用时返回 null。 */
@@ -75,14 +75,6 @@ function envPort(name) {
   return n;
 }
 
-function open(url) {
-  if (process.env.NO_OPEN) return;
-  const [cmd, ...args] = process.platform === 'win32' ? ['cmd', '/c', 'start', '', url] : [process.platform === 'darwin' ? 'open' : 'xdg-open', url];
-  spawn(cmd, args, { stdio: 'ignore' }).on('error', () => console.log(`请手动打开 ${url}`));
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 async function check(port, httpsPort) {
   checkPackages();
   if (prod && !existsSync(join(root, 'dist', 'index.html'))) die('还没有构建网页，请先运行 npm run build。');
@@ -97,40 +89,12 @@ async function check(port, httpsPort) {
   console.log('启动检查通过。');
 }
 
-async function launch(fixedPort, fixedHttps) {
-  const ports = fixedPort ? [fixedPort] : CANDIDATES, busy = [];
-  for (const port of ports) {
-    const code = await probe(port);
-    if (code) busy.push([port, code]);
-    if (code === 'EADDRINUSE' && await isRunning(port)) {
-      console.log(`服务器已经在运行，直接打开游戏：http://localhost:${port}`);
-      return open(`http://localhost:${port}/`);
-    }
-  }
-  checkPackages();
-
-  const free = ports.filter((p) => !busy.some(([q]) => q === p));
-  if (!free.length) die(...busy.map(([p, code]) => why(p, code)), '可设置 PORT 环境变量指定其他端口。');
-  let port = free[0]; // HTTPS 端口都不可用时仍能本机游玩，服务器会给出提示
-  for (const p of free) if (!await probe(fixedHttps || p + 443)) { port = p; break; }
-  if (port !== ports[0]) {
-    const [first] = busy;
-    console.log(first ? `${why(first[0], first[1])}，改用 ${port}。` : `${ports[0]} 对应的 HTTPS 端口不可用，改用 ${port}。`);
-  }
-
-  console.log('正在启动，就绪后会自动打开浏览器。关闭本窗口即停止服务器。\n');
-  const server = spawn(process.execPath, ['--watch', 'server/index.ts', '--dev'], {
-    cwd: root, stdio: 'inherit', env: { ...process.env, PORT: String(port), HTTPS_PORT: String(fixedHttps || port + 443) },
-  });
-  let stopped = false;
-  server.on('exit', (code) => { stopped = true; process.exitCode = code || 0; });
-  for (let i = 0; i < 60 && !stopped; i++) {
-    if (await isRunning(port)) return open(`http://localhost:${port}/`);
-    await sleep(500);
-  }
+async function menu(fixedPort, fixedHttps) {
+  const { runMenu } = await import('./menu.mjs'); // 其中直接引用 .ts，要先确认 Node 版本够新
+  await runMenu({ root, probe, badPackages, menuPort: envPort('MENU_PORT'), ports: fixedPort ? [fixedPort] : CANDIDATES, fixedHttps });
 }
 
 checkNode();
 const port = envPort('PORT'), httpsPort = envPort('HTTPS_PORT');
-(checkOnly ? check(port || 3000, httpsPort || (port || 3000) + 443) : launch(port, httpsPort))
+(checkOnly ? check(port || 3000, httpsPort || (port || 3000) + 443) : menu(port, httpsPort))
   .catch((e) => die(e.stack));

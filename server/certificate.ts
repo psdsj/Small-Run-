@@ -1,15 +1,12 @@
 // 局域网用的自签名证书。缓存到磁盘，这样朋友只需在浏览器里信任一次。
 import { X509Certificate } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { generate } from 'selfsigned';
-
-export const lanAddresses = () => Object.values(networkInterfaces()).flatMap((list) => list ?? [])
-  .filter((a) => a.family === 'IPv4' && !a.internal).map((a) => a.address);
+import { shareAddresses } from './addresses.ts';
 
 export async function loadCertificate(dir: string) {
-  const hosts = lanAddresses(), certFile = join(dir, 'cert.pem'), keyFile = join(dir, 'key.pem');
+  const hosts = shareAddresses().map((a) => a.address), certFile = join(dir, 'cert.pem'), keyFile = join(dir, 'key.pem');
   try {
     const [cert, key] = await Promise.all([readFile(certFile, 'utf8'), readFile(keyFile, 'utf8')]);
     const x = new X509Certificate(cert);

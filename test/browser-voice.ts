@@ -35,7 +35,7 @@ await run(async () => {
   assert.match((await A.$eval('#mic', (e) => e.textContent))!, /已开/);
 
   // 静音后对方听不到，恢复后又能听到
-  await A.keyboard.press('v');
+  await A.keyboard.press('v'); await sleep(300); // 等路上的最后一点声音到达
   await B.waitForFunction(`__game.voice.level(${a}) < 0.03`, { timeout: 3000 }); // 音量表逐帧回落，帧率低时要等久一点
   assert.ok(await loudest(B, a) < 0.03, '静音后仍有声音');
   assert.match((await A.$eval('#mic', (e) => e.textContent))!, /静音/);

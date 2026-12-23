@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test as nodeTest } from 'node:test';
 import type { WebSocket } from 'ws';
 import { packCommand, type ServerMsg, type WirePlayer } from '../shared/protocol.ts';
 import { Btn } from '../shared/player/sim.ts';
+import { DEV_TOOLS } from '../shared/flags.ts';
 import { Rooms } from '../server/room.ts';
 
+const test = (name: string, body: () => void | Promise<void>) => nodeTest(name, { skip: !DEV_TOOLS && 'main 分支没有模拟玩家' }, body);
 type Of<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
 function setup() {
   const room = new Rooms().create();

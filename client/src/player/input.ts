@@ -1,4 +1,5 @@
 // 按键布局取自 Big Walk 的默认按键映射，见 README「操作」。
+import { DEV_TOOLS } from '../../../shared/flags.ts';
 import { Btn } from '../../../shared/player/sim.ts';
 
 const KEYS: Record<string, number> = {
@@ -53,7 +54,7 @@ export class Input {
     });
     window.addEventListener('blur', () => this.release());
     window.addEventListener('keydown', (e) => {
-      if (!this.active || this.typing || e.code === 'F3' || e.code === 'F4' || e.code === 'Escape') return;
+      if (!this.active || this.typing || (DEV_TOOLS && (e.code === 'F3' || e.code === 'F4')) || e.code === 'Escape') return;
       e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);

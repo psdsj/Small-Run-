@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { FILM_H, FILM_W, glassHit, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../../../shared/levels/fog-glass/pane.ts';
 import { FOG_SIDE } from '../../../../shared/levels/fog-glass/config.ts';
 import type { PropKind } from '../../../../shared/world/props.ts';
+import { DEV_TOOLS } from '../../../../shared/flags.ts';
 import type { LevelContext, LevelView } from '../level.ts';
 import { tuning, TuningPanel } from './tuning.ts';
 import { GLASS, ROOF, ROOMS } from '../../../../shared/levels/fog-glass/layout.ts';
@@ -43,10 +44,10 @@ export class FogGlassView implements LevelView {
   private goal = new Float32Array(FILM_W * FILM_H); // 服务器最近一次的雾；画面平滑地追上它
   private film: THREE.DataTexture; private ink: THREE.DataTexture;
   private material: THREE.ShaderMaterial;
-  private panel: TuningPanel;
+  private panel: TuningPanel | null;
 
   constructor({ scene, send, tuning: root }: LevelContext) {
-    this.panel = new TuningPanel(root, (key, value) => send({ t: 'tune', key, value }));
+    this.panel = DEV_TOOLS && root ? new TuningPanel(root, (key, value) => send({ t: 'tune', key, value })) : null;
     const texture = (w: number, h: number) => {
       const t = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat);
       t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
@@ -72,7 +73,7 @@ export class FogGlassView implements LevelView {
   }
 
   receive(msg: LevelServerMsg) {
-    if (msg.t === 'config') return this.panel.receive(msg.config);
+    if (msg.t === 'config') { Object.assign(tuning, msg.config); this.panel?.refresh(); return; }
     if (msg.t === 'film') { unpackFilm(msg.film, this.goal); this.pane.ready = msg.ready; this.pane.hot = msg.hot; this.pane.cold = msg.cold; this.pane.hold = msg.hold; return; }
     if (msg.t === 'pane') unpackInk(msg.ink, this.pane.ink);
     else if (msg.t === 'ink') for (const s of msg.s) this.pane.apply(s);
@@ -86,7 +87,7 @@ export class FogGlassView implements LevelView {
     this.film.needsUpdate = true;
     this.material.uniforms.light.value = 1 - 0.35 * night;
     this.material.uniforms.opacity.value = tuning.fogOpacity;
-    this.panel.show(this.status);
+    if (DEV_TOOLS) this.panel?.show(this.status);
   }
 
   /** 起雾的进度，0–1 */

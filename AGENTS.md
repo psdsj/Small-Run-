@@ -42,6 +42,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 - **看到的就是碰到的**。碰撞和渲染读同一份 `Solid` 数据，不要另摆一份只有画面的墙。
 - **物品的顺序就是它的编号**。新物品加在末尾。
 - **消息格式不兼容时**，递增 `shared/protocol.ts` 的 `PROTOCOL_VERSION`。
+- **测试功能都用 `DEV_TOOLS` 包起来**（`shared/flags.ts`）。`dev` 分支为 `true`，`main` 为 `false`，两个分支只差这一行。客户端和服务器都要判断；界面在代码里创建，不写进 `index.html`。
 - **关卡的规则放在关卡自己的目录**，不要写进 `room.ts`、`sim.ts`、`main.ts`。
 - Node 直接运行 `.ts`：不能用 `enum`、构造函数参数属性等需要编译的语法，import 要带 `.ts` 后缀。
 - 注释和界面文字用中文。注释写原因和限制，不复述代码。

@@ -6,8 +6,8 @@ import type { PropKind } from '../../../shared/world/props.ts';
 export interface LevelContext {
   scene: THREE.Scene;
   send(msg: LevelClientMsg): void;
-  /** F4 调参面板的容器 */
-  tuning: HTMLElement;
+  /** F4 调参面板的容器；没有测试功能时为 null */
+  tuning: HTMLElement | null;
 }
 
 export interface LevelView {

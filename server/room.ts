@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
+import { DEV_TOOLS } from '../shared/flags.ts';
 import { DAY_MINUTES } from '../shared/world/day.ts';
 import { roomAt, turnstileAt } from '../shared/world/map.ts';
 import { terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
@@ -14,7 +15,7 @@ const RESUME_MS = 60_000;      // 断线后保留角色多久
 const EMPTY_ROOM_MS = 120_000; // 空房间保留多久
 const MAX_QUEUE = 20;          // 积压超过此数的旧指令直接丢弃，避免延迟越积越高
 const CHAT_INTERVAL_MS = 300;
-const TUNABLE = process.argv.includes('--dev'); // 开发模式下任何玩家都能调关卡的参数
+const FIXED_DAY = DEV_TOOLS || process.argv.includes('--dev') ? process.env.TIME_OF_DAY : undefined; // 测试用：固定在某个时刻
 const CUSHION = 3;             // 指令断流后先攒够这么多再继续，之后就能吸收同等程度的网络抖动
 const CUSHION_WAIT = 4;        // 但最多等这么多 tick
 const CUSHION_MAX = 8;         // 积压超过此数就两倍速消化
@@ -45,7 +46,7 @@ export class Room {
   private players = new Map<number, Player>();
   private world = new Map<number, PlayerState>(); // 只含在线玩家和模拟玩家
   private props = createProps();
-  private levels = createLevels({ props: this.props, tunable: TUNABLE, broadcast: (msg) => this.broadcast(msg) });
+  private levels = createLevels({ props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg) });
   private speaker = 0;                             // 正占用对讲机频道的玩家（半双工）
   private born = performance.now();
   private tickNo = 0;
@@ -66,7 +67,7 @@ export class Room {
     p.ws = ws; p.name = name; p.color = color;
     p.queue = []; p.last.seq = 0; p.starved = 0; p.wait = 0; p.spare = Infinity;
     this.world.set(p.id, p.state);
-    send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: TUNABLE });
+    send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: DEV_TOOLS });
     for (const l of this.levels) l.welcome((msg) => send(ws, msg));
     this.sendRoster();
     return p.id;
@@ -143,7 +144,7 @@ export class Room {
       return;
     }
     if (msg.t === 'chat') return this.chat(p, msg.text);
-    if (msg.t === 'bots') return this.setBots(msg.on === true);
+    if (msg.t === 'bots') return DEV_TOOLS ? this.setBots(msg.on === true) : undefined;
     if (msg.t === 'travel') return this.travel(p, msg.to);
     if (msg.t === 'hello' || msg.t === 'ping') return;
     if (msg.t !== 'c') { for (const l of this.levels) l.receive(msg); return; }
@@ -349,8 +350,7 @@ export class Room {
       wire.push([id, r3(s.x), r3(s.y), r3(s.z), r3(yaw), r3(pitch), r3(s.h), buttons, s.grounded ? 1 : 0, s.ride, s.held, s.holding, r3(s.lift)]);
     }
     const props = this.props.map((b): WireProp => [b.id, r3(b.x), r3(b.y), r3(b.z), b.holder, r3(b.yaw), b.on ? 1 : 0]);
-    const fixed = process.env.TIME_OF_DAY; // 调试：固定在某个时刻
-    const day = fixed ? Number(fixed) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;
+    const day = FIXED_DAY ? Number(FIXED_DAY) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;
     const time = r3(now);
     for (const p of this.humans) {
       send(p.ws!, { t: 's', time, ack: p.last.seq, you: p.state, p: wire, b: props, day });

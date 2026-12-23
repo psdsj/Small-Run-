@@ -31,7 +31,7 @@ export type ClientMsg =
   | { t: 'c'; c: WireCommand[] }
   | { t: 'chat'; text: string }
   | { t: 'travel'; to: number }                                                // 前往某个环境，序号见 shared/world/terrain.ts
-  | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家
+  | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家，仅 DEV_TOOLS 时有效
   | { t: 'rtc'; to: number; data: unknown }
   | { t: 'ping'; n: number };
 

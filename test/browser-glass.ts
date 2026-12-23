@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'puppeteer-core';
+import { DEV_TOOLS } from '../shared/flags.ts';
 import { launch } from './harness.ts';
 
 const { open, play, idOf, walkTo, shot, run } = await launch(3979);
@@ -71,6 +72,11 @@ await run(async () => {
   await shot(A, '22-wiping'); await A.mouse.up(); await sleep(200);
   assert.ok(await ink(B) < wrote * 0.05, `擦完还剩 ${await ink(B)} / ${wrote}`);
 
+  if (!DEV_TOOLS) { // main 分支没有调参面板
+    await A.keyboard.press('F4'); await sleep(300);
+    assert.equal(await A.$('#tuning'), null);
+    return;
+  }
   // 调参面板：A 改参数，全房间生效；随后雾停留、消散
   await A.keyboard.press('F4'); await sleep(300);
   assert.ok(await A.$('#tuning:not([hidden])'));

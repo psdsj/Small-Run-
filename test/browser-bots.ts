@@ -2,7 +2,10 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Btn } from '../shared/player/sim.ts';
+import { DEV_TOOLS } from '../shared/flags.ts';
 import { launch } from './harness.ts';
+
+if (!DEV_TOOLS) { console.log('main 分支没有模拟玩家，跳过'); process.exit(); }
 
 const { open, play, view, idOf, walkTo, shot, run } = await launch(3971);
 

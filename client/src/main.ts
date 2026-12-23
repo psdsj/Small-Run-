@@ -5,6 +5,8 @@ import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
 import { Btn, eyeHeight } from '../../shared/player/sim.ts';
 import { COLORS, MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
+import { DEV_TOOLS } from '../../shared/flags.ts';
+import { createDevTools } from './dev-tools.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
 import { Props } from './world/props.ts';
@@ -18,6 +20,7 @@ import { createWorld } from './world/world.ts';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
+const dev = DEV_TOOLS ? createDevTools() : null;
 
 // ---------- 渲染 ----------
 // 画布不要透明通道：枝叶边缘的半透明像素否则会透出网页底色
@@ -62,7 +65,7 @@ let net: Net | null = null, session: Session | null = null, roster: RosterEntry[
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
 const props = new Props(scene), turnstiles = new Turnstiles(scene);
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
-const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), tuning: $('tuning') });
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), tuning: dev?.tuning ?? null });
 let tunable = false;
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
@@ -75,8 +78,7 @@ function toggleBots() {
   net?.send({ t: 'bots', on });
   notice(on ? '模拟玩家来了：广场北侧、桥上和海里，可以抱、可以抢球' : '模拟玩家已离开');
 }
-input.onBots = toggleBots;
-$('bots').onclick = toggleBots;
+if (DEV_TOOLS) { input.onBots = toggleBots; dev!.bots.onclick = toggleBots; }
 function setView(third: boolean, orbit: boolean) {
   if (third && !thirdPerson) cameraDistance = 0; // 从眼睛处平滑拉远
   thirdPerson = third;
@@ -169,7 +171,7 @@ async function start(room: string | null) {
     message: onMessage,
     lost: () => { $('banner').textContent = '连接断开，正在重连…'; $('banner').hidden = false; },
     closed: (reason) => toLobby(ERRORS[reason]),
-  }, Number(params.get('lag')) || 0);
+  }, (DEV_TOOLS || import.meta.env.DEV) && Number(params.get('lag')) || 0);
 }
 
 function toLobby(error = '') {
@@ -181,7 +183,8 @@ function toLobby(error = '') {
   voice.stop();
   input.stop();
   setView(false, false);
-  $('hud').hidden = $('pause').hidden = $('tuning').hidden = true;
+  $('hud').hidden = $('pause').hidden = true;
+  if (DEV_TOOLS) dev!.tuning.hidden = true;
   $('lobby').hidden = false;
   $('error').textContent = error;
   setBusy(false);
@@ -205,13 +208,13 @@ $('copy').onclick = async () => {
   catch { prompt('复制这个链接发给朋友：', link); } // 局域网 http 下没有剪贴板权限
   setTimeout(() => { $('copy').textContent = '复制邀请链接'; }, 1500);
 };
-addEventListener('keydown', (e) => {
+if (DEV_TOOLS) addEventListener('keydown', (e) => {
   if (e.code !== 'F4' || e.altKey || !session || !tunable) return;
   e.preventDefault();
-  $('tuning').hidden = !$('tuning').hidden;
-  if (!$('tuning').hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
+  dev!.tuning.hidden = !dev!.tuning.hidden;
+  if (!dev!.tuning.hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
 });
-addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); $('debug').hidden = !$('debug').hidden; } });
+if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); dev!.debug.hidden = !dev!.debug.hidden; } });
 
 function onMessage(msg: ServerMsg) {
   if (msg.t === 'welcome') {
@@ -233,7 +236,7 @@ function onMessage(msg: ServerMsg) {
     }
   } else if (msg.t === 'roster') {
     roster = msg.players;
-    $('bots').textContent = hasBots() ? '移走模拟玩家' : '放入模拟玩家';
+    if (DEV_TOOLS) dev!.bots.textContent = hasBots() ? '移走模拟玩家' : '放入模拟玩家';
     const others = roster.filter((p) => p.id !== session?.id && !p.bot).map((p) => p.id); // 模拟玩家不说话，不建语音连接
     if (fresh) { fresh = false; voice.joined(others, ice); } else voice.keepOnly(new Set(others));
     $('roster').replaceChildren(...roster.map((p) => {
@@ -367,9 +370,9 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
   }
   const locked = input.armsLocked;
   $('arms').textContent = locked[0] && locked[1] ? '双手已锁定' : locked[0] ? '左手已锁定' : locked[1] ? '右手已锁定' : '';
-  if (session && me && !$('debug').hidden && now > debugAt) {
+  if (DEV_TOOLS && session && me && !dev!.debug.hidden && now > debugAt) {
     debugAt = now + 200;
-    $('debug').textContent = `帧率 ${fps.toFixed(0)}   延迟 ${net!.rtt.toFixed(0)} ms   未确认指令 ${session.pendingCount}\n`
+    dev!.debug.textContent = `帧率 ${fps.toFixed(0)}   延迟 ${net!.rtt.toFixed(0)} ms   未确认指令 ${session.pendingCount}\n`
       + `位置 ${me.x.toFixed(2)} ${me.y.toFixed(2)} ${me.z.toFixed(2)}\n`
       + `预测修正 ${session.correction.toFixed(4)} m（最大 ${session.maxCorrection.toFixed(4)}）`;
   }

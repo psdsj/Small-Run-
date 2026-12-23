@@ -64,9 +64,29 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 2. `shared/world/nature.ts`：树石分布。目前按“是不是河谷”区分，加第四个环境时需要改这里。
 3. `client/src/env/`：`FOG` 加上雾的浓度；地面材质和草木在 `ground.ts`、`plants.ts`。
 
+## 分支
+
+| 分支 | `DEV_TOOLS` | 用途 |
+|---|---|---|
+| `dev` | `true` | 开发，带调参、网络信息和模拟玩家 |
+| `main` | `false` | 给玩家的版本。这些功能不会打包进网页，服务器也不接受对应的消息 |
+
+发布时把 `dev` 合并进 `main`：
+
+```
+git switch main
+git merge --no-ff dev
+npx tsc && npm test
+```
+
+- `main` 改过 `shared/flags.ts` 而 `dev` 没有再动那一行，所以合并会自动保留 `false`。
+- **不要把 `main` 合并进 `dev`**，否则 `dev` 的开关会被关掉。在 `main` 上做的紧急修复，用 `git cherry-pick` 带回 `dev`。
+- 开关与分支不符时，`test/flags.test.ts` 会失败。它还检查打包出的网页和服务器：新增测试功能时，把一段它独有的界面文字加进那份清单。
+- `main` 的源码里仍有 `server/bots.ts` 等文件，只是不会启用。删掉它们会让每次合并都产生冲突。
+
 ## 调参
 
-第一关的参数在 `shared/levels/fog-glass/config.ts`。`npm run dev` 启动后在游戏里按 F4 实时调整，满意后写回该文件。
+第一关的参数在 `shared/levels/fog-glass/config.ts`。在 `dev` 分支的游戏里按 F4 实时调整，满意后写回该文件。
 
 ## 测试
 
@@ -80,7 +100,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 浏览器测试对时间敏感，要逐个跑。同时开几组会抢 CPU，出现与代码无关的失败。
 
 开发模式下，浏览器控制台里的 `__game` 可以读取内部状态，例如 `__game.levels[0]` 是第一关的画面对象。
-网址加 `?lag=150` 模拟延迟；环境变量 `TIME_OF_DAY=0.8` 固定在夜里。
+`?lag=` 和 `TIME_OF_DAY` 见 README 的“测试功能”。
 
 ## 尚未拆开的地方
 

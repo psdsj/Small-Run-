@@ -6,7 +6,7 @@ import type { LiveProp } from '../props.ts';
 /** 房间提供给关卡的东西 */
 export interface LevelHost {
   props: LiveProp[];
-  /** 开发模式：允许玩家实时调参 */
+  /** 即 DEV_TOOLS：允许玩家实时调参 */
   tunable: boolean;
   broadcast(msg: LevelServerMsg): void;
 }

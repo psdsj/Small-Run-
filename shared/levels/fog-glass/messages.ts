@@ -3,7 +3,7 @@ import type { GlassConfig } from './config.ts';
 import type { Stroke } from './pane.ts';
 
 export type FogGlassClientMsg =
-  | { t: 'tune'; key: string; value: number }; // 调参数，仅开发模式有效
+  | { t: 'tune'; key: string; value: number }; // 调参数，仅 DEV_TOOLS 时有效
 
 export type FogGlassServerMsg =
   | { t: 'pane'; ink: string }                                                 // 进房间时：玻璃上已有的笔迹

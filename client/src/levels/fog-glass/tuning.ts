@@ -1,4 +1,4 @@
-// 第一关的调参面板（F4，仅开发模式）。改动发给服务器，由服务器通知房间里所有人。
+// 第一关的调参面板（F4，仅 DEV_TOOLS）。改动发给服务器，由服务器通知房间里所有人。
 import { defaultConfig, GLASS_KEYS, type GlassConfig, type GlassKey, PARAMS } from '../../../../shared/levels/fog-glass/config.ts';
 
 /** 当前房间正在使用的参数，由服务器下发 */
@@ -35,11 +35,11 @@ export class TuningPanel {
       setTimeout(() => { b.textContent = '复制当前值'; }, 1500);
     });
     root.append(buttons);
-    this.receive(tuning);
+    this.refresh();
   }
 
-  receive(config: GlassConfig) {
-    Object.assign(tuning, config);
+  /** 参数变了，更新各个滑块 */
+  refresh() {
     for (const [key, pair] of this.inputs) for (const input of pair) if (input !== document.activeElement || input.type === 'range') input.value = String(tuning[key]);
   }
 

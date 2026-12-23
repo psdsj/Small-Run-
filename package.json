@@ -15,7 +15,7 @@
     "prestart": "node scripts/launch.mjs --check --prod",
     "start": "node server/index.ts",
     "test": "node --test \"test/*.test.ts\"",
-    "test:browser": "node test/browser.ts && node test/browser-body.ts && node test/browser-bots.ts && node test/browser-carry.ts && node test/browser-voice.ts && node test/browser-glass.ts && node test/browser-shortcuts.ts && node test/browser-menu.ts"
+    "test:browser": "node test/browser.ts && node test/browser-body.ts && node test/browser-bots.ts && node test/browser-carry.ts && node test/browser-voice.ts && node test/browser-glass.ts && node test/browser-shortcuts.ts && node test/browser-menu.ts && node test/browser-scenery.ts"
   },
   "dependencies": {
     "selfsigned": "^5.5.0",

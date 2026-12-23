@@ -1,6 +1,7 @@
 // 角色控制器。纯函数式的固定步长模拟：服务器用它做权威计算，客户端用它做预测和回放。
 // 不要在这里引入随机数、时钟或渲染相关的东西。
 import { DOOR, probe, solidsNear, spawnPoint, terrainHeight, WATER } from './level.ts';
+import { environmentAt } from './terrain.ts';
 
 export const TICK = 60;
 export const DT = 1 / TICK;
@@ -26,6 +27,8 @@ const HEAD_STEP = 0.3;         // 踩到别人头顶的容差
 const HEAD_REACH = 0.36;       // 两人中心水平距离小于此值才算踩住
 const COYOTE = 0.1, JUMP_BUFFER = 0.12;
 const LIFT_RATE = 5;
+const MAX_SLOPE = 1.2;         // 坡度（高/长）超过此值就走不上去，会往下滑
+const SLIDE_SPEED = 3;
 const STANCE_RATE = 4;         // 身高变化 m/s
 const PUSH_SPEED = 1.5;        // 玩家互相挤开的速度；小于步行速度，因此不会被人堵死
 
@@ -117,6 +120,13 @@ function turnstileLane(s: PlayerState) {
   return Math.max(-most, Math.min(most, off));
 }
 
+/** 某处的上坡方向；坡不陡或在水下时返回 null。 */
+function steepAt(x: number, z: number) {
+  const e = 0.25, gx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e), gz = (terrainHeight(x, z + e) - terrainHeight(x, z - e)) / (2 * e);
+  const g = Math.hypot(gx, gz);
+  return g > MAX_SLOPE && terrainHeight(x, z) > WATER - 0.5 ? { x: gx / g, z: gz / g } : null;
+}
+
 export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Body>) {
   s.daze = Math.max(0, s.daze - DT);
   if (s.daze) cmd = { ...cmd, mx: 0, mz: 0, buttons: Btn.Sit };
@@ -157,7 +167,8 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
   const jump = has(Btn.Jump);
   s.jumpBuf = jump && !s.jumpHeld ? JUMP_BUFFER : Math.max(0, s.jumpBuf - DT);
   s.jumpHeld = jump;
-  s.coyote = s.grounded && !swimming ? COYOTE : Math.max(0, s.coyote - DT);
+  const sliding = s.grounded && !s.ride && s.y - terrainHeight(s.x, s.z) < 0.02 ? steepAt(s.x, s.z) : null; // 站在陡坡上：起不了跳
+  s.coyote = s.grounded && !swimming && !sliding ? COYOTE : Math.max(0, s.coyote - DT);
   if (s.jumpBuf > 0 && s.coyote > 0) {
     s.vy = JUMP_V; s.jumpBuf = 0; s.coyote = 0; s.grounded = false; s.ride = 0;
   }
@@ -168,7 +179,16 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     const f = Math.max(0, (seabed - SEA_LIMIT) / (SEA_SHALLOW - SEA_LIMIT));
     s.vx *= f; s.vz *= f;
   }
-  slide(s, s.vx * DT + turnstileLane(s), s.vz * DT);
+  // 陡坡上不去，只能沿着它横着走；跳起来也不能借此往上蹭
+  const nx = s.x + s.vx * DT, nz = s.z + s.vz * DT, wall = terrainHeight(nx, nz) > s.y ? steepAt(nx, nz) : null;
+  if (wall) {
+    const up = s.vx * wall.x + s.vz * wall.z;
+    if (up > 0) { s.vx -= up * wall.x; s.vz -= up * wall.z; }
+  }
+  const down = sliding ? SLIDE_SPEED * DT : 0;
+  slide(s, s.vx * DT + turnstileLane(s) - (sliding?.x ?? 0) * down, s.vz * DT - (sliding?.z ?? 0) * down);
+  const { x: center, edge } = environmentAt(s.x);
+  s.x = Math.max(center - edge, Math.min(center + edge, s.x)); s.z = Math.max(-edge, Math.min(edge, s.z));
 
   // 与其他玩家互相挤开（同一摞里的人不互相推）
   for (const o of others.values()) {
@@ -205,7 +225,7 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     }
     if (ground < WATER - FLOAT_DEPTH) { ground = WATER - FLOAT_DEPTH; ride = 0; } // 浮在水面
     // 走下坡或小台阶时贴地，而不是腾空
-    if (y <= ground || (wasGrounded && prevY - ground <= STEP)) {
+    if (y <= ground || (wasGrounded && prevY - ground <= (sliding ? 0.5 : STEP))) {
       y = ground; s.vy = 0; s.grounded = true; s.ride = ride;
       if (s.airTop - y > DAZE_FALL && ground > WATER - 0.3) s.daze = DAZE_TIME;
     }

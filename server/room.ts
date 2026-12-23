@@ -4,6 +4,7 @@ import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT
 import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke } from '../shared/glass.ts';
 import { setParam } from '../shared/glass-config.ts';
 import { DAY_MINUTES, DOOR, type PropKind, roomAt, terrainHeight, turnstileAt } from '../shared/level.ts';
+import { arrival, environments } from '../shared/terrain.ts';
 import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, WINDUP } from '../shared/interact.ts';
 import { Btn, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/sim.ts';
 import { type Bot, createBots } from './bots.ts';
@@ -117,12 +118,16 @@ export class Room {
     this.players.delete(p.id);
   }
 
-  /** 离场：松开手里的，也从别人手里脱开 */
+  /** 离场 */
   private detach(p: Player) {
+    this.letGo(p);
+    this.world.delete(p.id);
+  }
+
+  private letGo(p: Player) {
     this.release(p, 0);
     const holder = this.players.get(p.state.held);
     if (holder) this.release(holder, 0);
-    this.world.delete(p.id);
   }
 
   leave(id: number, ws: WebSocket) {
@@ -144,6 +149,7 @@ export class Room {
     }
     if (msg.t === 'chat') return this.chat(p, msg.text);
     if (msg.t === 'bots') return this.setBots(msg.on === true);
+    if (msg.t === 'travel') return this.travel(p, msg.to);
     if (msg.t === 'tune') {
       if (TUNABLE && setParam(this.pane.config, msg.key, msg.value)) this.broadcast({ t: 'config', config: this.pane.config });
       return;
@@ -154,6 +160,15 @@ export class Room {
       if (c && c.seq > (p.queue.at(-1)?.seq ?? p.last.seq)) p.queue.push(c);
     }
     if (p.queue.length > MAX_QUEUE) p.queue.splice(0, p.queue.length - MAX_QUEUE);
+  }
+
+  /** 前往另一个环境。手里的东西留在原处，免得道具被带走后别人解不了谜。 */
+  private travel(p: Player, to: unknown) {
+    if (!Number.isInteger(to) || !environments[to as number]) return;
+    this.letGo(p);
+    for (const q of this.world.values()) if (q.ride === p.id) q.ride = 0;
+    Object.assign(p.state, arrival(to as number, p.id), { vx: 0, vy: 0, vz: 0, ride: 0, daze: 0, grounded: true });
+    p.state.airTop = p.state.y; p.touch = null;
   }
 
   private chat(p: Player, raw: unknown) {

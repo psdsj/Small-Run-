@@ -1,56 +1,33 @@
 import * as THREE from 'three';
-import { CELL, GLASS, GRID_N, gridHeight, GROUND, HALF, NIGHT_FROM, ROOF, ROOMS, solids, WATER } from '../../shared/level.ts';
+import { GLASS, NIGHT_FROM, ROOF, ROOMS, solids } from '../../shared/level.ts';
+import { environmentAt } from '../../shared/terrain.ts';
+import { FOG, Scenery } from './env/index.ts';
+import { nature } from './env/shared.ts';
+import { createSky } from './env/sky.ts';
 
-const SKY = '#a9d6e5', CLOUD = '#e9f4f7';
 const flat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color, flatShading: true });
-
-function terrain() {
-  const geo = new THREE.BufferGeometry(), pos: number[] = [], col: number[] = [];
-  const sand = new THREE.Color('#ead9a8'), grass = new THREE.Color('#9cbf6b'), high = new THREE.Color('#7fa65a'), c = new THREE.Color();
-  const tri = (...v: [number, number][]) => {
-    const h = v.map(([i, j]) => gridHeight(i, j)), avg = (h[0] + h[1] + h[2]) / 3;
-    if (avg < 0.55) c.copy(sand); else c.copy(grass).lerp(high, Math.min(1, (avg - 0.8) / 4));
-    v.forEach(([i, j], n) => { pos.push(i * CELL - HALF, h[n], j * CELL - HALF); col.push(c.r, c.g, c.b); });
-  };
-  // 对角线方向须与 terrainHeight 一致
-  for (let j = 0; j < GRID_N - 1; j++) for (let i = 0; i < GRID_N - 1; i++) {
-    tri([i, j], [i, j + 1], [i + 1, j]);
-    tri([i + 1, j], [i, j + 1], [i + 1, j + 1]);
-  }
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.computeVertexNormals();
-  const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  mesh.receiveShadow = true;
-  return mesh;
-}
 
 /** 每种形状+颜色合并成一个 InstancedMesh。 */
 function instances(geo: THREE.BufferGeometry, color: string, matrices: THREE.Matrix4[]) {
-  const mesh = new THREE.InstancedMesh(geo, color === CLOUD ? new THREE.MeshBasicMaterial({ color, fog: false }) : flat(color), matrices.length);
+  const mesh = new THREE.InstancedMesh(geo, flat(color), matrices.length);
   matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
 
-export function createWorld() {
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY);
-  scene.fog = new THREE.Fog(SKY, 50, 170);
-  const ambient = new THREE.HemisphereLight('#dff3ff', '#b9a77c', 1.9);
-  scene.add(ambient);
-  const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
+const SHADOW_REACH = 55, SHADOW_SIZE = [1024, 2048, 4096];
+
+export function createWorld(renderer: THREE.WebGLRenderer) {
+  const scene = new THREE.Scene(), fog = scene.fog = new THREE.FogExp2('#ffffff', FOG.island), sky = createSky();
+  const ambient = new THREE.HemisphereLight('#dff3ff', '#b9a77c', 1);
+  const sun = new THREE.DirectionalLight('#fff1d6', 1);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 120 });
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target, terrain());
+  Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 260 });
+  sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0003;
+  scene.add(ambient, sun, sun.target, sky);
 
-  const water = new THREE.Mesh(new THREE.CircleGeometry(400, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#4f9fc0', transparent: true, opacity: 0.82 }));
-  water.position.y = WATER;
-  scene.add(water);
-
-  const box = new THREE.BoxGeometry(2, 1, 2), cyl = new THREE.CylinderGeometry(1, 1, 1, 24), rock = new THREE.CylinderGeometry(0.8, 1, 1, 7);
+  // 人造物：保持极简的几何体与纯色，只在小岛上
+  const box = new THREE.BoxGeometry(2, 1, 2), cyl = new THREE.CylinderGeometry(1, 1, 1, 24);
   // 楔形：由方盒把 +Z 侧的顶边压到底部得到
   const ramp = box.clone();
   const p = ramp.getAttribute('position');
@@ -62,28 +39,14 @@ export function createWorld() {
     const k = geo.uuid + color, g = groups.get(k);
     if (g) g.list.push(m); else groups.set(k, { geo, color, list: [m] });
   };
-  const up = new THREE.Vector3(0, 1, 0), crown = new THREE.IcosahedronGeometry(1, 1);
+  const up = new THREE.Vector3(0, 1, 0);
   const at = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(up, yaw), new THREE.Vector3(sx, sy, sz));
-  solids.forEach((s, i) => {
-    if (s.glass) return;
-    const geo = s.kind === 'box' ? box : s.kind === 'ramp' ? ramp : s.color === '#a9a29a' ? rock : cyl;
-    put(geo, s.color, at(s.x, (s.y0 + s.y1) / 2, s.z, s.yaw || (geo === rock ? i : 0), s.hx, s.y1 - s.y0, s.kind === 'cyl' ? s.hx : s.hz));
-    if (s.tree) {
-      const r = 1 + (i % 5) * 0.16;
-      put(crown, i % 3 ? '#4f8a5b' : '#6d9a4a', at(s.x, s.y1 + r * 0.6, s.z, i, r, r * 1.15, r));
-    }
-  });
-  for (let i = 0; i < 14; i++) {
-    const a = i * 2.4, r = 90 + (i % 4) * 14;
-    for (let j = 0; j < 3; j++) put(crown, CLOUD, at(Math.cos(a) * r + j * 7 - 7, 38 + (i % 3) * 7, Math.sin(a) * r + (j % 2) * 3, j, 6 - Math.abs(j - 1) * 2, 2.2, 4));
+  for (const s of solids) {
+    if (s.glass || s.tree || s.rock) continue; // 玻璃见 glass.ts，树和岩石见 env/plants.ts
+    put(s.kind === 'box' ? box : s.kind === 'ramp' ? ramp : cyl, s.color, at(s.x, (s.y0 + s.y1) / 2, s.z, s.yaw, s.hx, s.y1 - s.y0, s.kind === 'cyl' ? s.hx : s.hz));
   }
-  const clouds: THREE.MeshBasicMaterial[] = [];
-  for (const g of groups.values()) {
-    const mesh = instances(g.geo, g.color, g.list);
-    if (mesh.material instanceof THREE.MeshBasicMaterial) { clouds.push(mesh.material); mesh.castShadow = false; }
-    scene.add(mesh);
-  }
+  for (const g of groups.values()) scene.add(instances(g.geo, g.color, g.list));
 
   // 隔音房间：顶上一盏常亮的灯，夜里也能写字
   for (const { side } of ROOMS) {
@@ -98,30 +61,62 @@ export function createWorld() {
   flag.castShadow = true;
   scene.add(flag);
 
-  let light = new THREE.Vector3(24, 40, 18);
-  /** 阴影范围跟随玩家；按整米对齐以减少边缘闪烁。 */
-  const follow = (v: { x: number; y: number; z: number }) => {
-    sun.target.position.set(Math.round(v.x), Math.round(v.y), Math.round(v.z));
-    sun.position.copy(sun.target.position).add(light);
+  // ---------- 环境：第一次走进去时生成，之后只切换显示 ----------
+  const built = new Map<string, Scenery>();
+  let current: Scenery | null = null, quality = 2;
+  function enter(x: number) {
+    const e = environmentAt(x);
+    let next = built.get(e.id);
+    if (!next) { built.set(e.id, next = new Scenery(e, renderer)); next.setQuality(quality); scene.add(next.group); }
+    if (next === current) return;
+    if (current) current.group.visible = false;
+    current = next; next.group.visible = true;
+    fog.density = FOG[e.id];
+  }
+  /** 0 低、1 中、2 高 */
+  function setQuality(level: number) {
+    quality = level;
+    for (const s of built.values()) s.setQuality(level);
+    sun.shadow.mapSize.setScalar(SHADOW_SIZE[level]);
+    sun.shadow.map?.dispose(); sun.shadow.map = null;
+  }
+  setQuality(quality);
+
+  const light = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(), over = new THREE.Vector3(), focus = new THREE.Vector3();
+  /** 阴影范围跟随玩家；按阴影贴图的像素对齐，移动时边缘才不闪。 */
+  const follow = (v: { x: number; y: number; z: number }, camera: THREE.Camera) => {
+    enter(v.x);
+    current!.follow(camera.position.x, camera.position.z);
+    sky.position.copy(camera.position);
+    const texel = SHADOW_REACH * 2 / sun.shadow.mapSize.x;
+    right.crossVectors(up, light).normalize(); over.crossVectors(light, right);
+    const a = Math.round((v.x * right.x + v.z * right.z) / texel) * texel, b = Math.round((v.x * over.x + v.y * over.y + v.z * over.z) / texel) * texel;
+    focus.set(0, 0, 0).addScaledVector(right, a).addScaledVector(over, b).addScaledVector(light, v.x * light.x + v.y * light.y + v.z * light.z);
+    sun.target.position.copy(focus);
+    sun.position.copy(focus).addScaledVector(light, 130);
   };
 
   const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const sky = scene.background as THREE.Color, mixed = new THREE.Color();
-  const day = { sky: new THREE.Color(SKY), sun: new THREE.Color('#fff1d6') }, dusk = { sky: new THREE.Color('#e9a77c'), sun: new THREE.Color('#ffb070') };
-  const dark = { sky: new THREE.Color('#10192e'), sun: new THREE.Color('#8fb0ff') };
+  const tone = (zenith: string, horizon: string, sunlight: string) => ({ zenith: new THREE.Color(zenith), horizon: new THREE.Color(horizon), sun: new THREE.Color(sunlight) });
+  const day = tone('#2f6cb0', '#b4cfe0', '#fff0d8'), moonlit = new THREE.Color('#5a74a8'), dusk = tone('#4d6795', '#dcae93', '#ffb884'), dark = tone('#070d1f', '#18243d', '#9dbaff');
   /** 设置时刻（0–1，0 为清晨），返回夜晚的程度（0–1）。 */
   const setTime = (t: number) => {
     const night = smooth(NIGHT_FROM - 0.04, NIGHT_FROM + 0.03, t) * (1 - smooth(0.96, 1, t));
     const glow = Math.max(smooth(NIGHT_FROM - 0.12, NIGHT_FROM - 0.04, t) * (1 - smooth(NIGHT_FROM - 0.02, NIGHT_FROM + 0.04, t)), t < 0.06 ? 1 - t / 0.06 : 0, smooth(0.95, 1, t));
-    sky.copy(day.sky).lerp(dark.sky, night).lerp(dusk.sky, glow * 0.75);
-    scene.fog!.color.copy(sky);
+    nature.zenith.value.copy(day.zenith).lerp(dark.zenith, night).lerp(dusk.zenith, glow * 0.8);
+    nature.horizon.value.copy(day.horizon).lerp(dark.horizon, night).lerp(dusk.horizon, glow * 0.8);
+    fog.color.copy(nature.horizon.value);
     sun.color.copy(day.sun).lerp(dark.sun, night).lerp(dusk.sun, glow);
-    sun.intensity = 2.4 - 2.05 * night;
-    ambient.intensity = 1.9 - 1.68 * night;
-    for (const c of clouds) c.color.copy(mixed.set(CLOUD)).lerp(sky, night * 0.85 + glow * 0.3);
+    sun.intensity = 3.6 - 2.9 * night;
+    ambient.color.copy(nature.zenith.value).lerp(nature.horizon.value, 0.85).lerp(moonlit, night);
+    ambient.groundColor.set('#7d7758').lerp(moonlit, night * 0.85);
+    ambient.intensity = 2.7 - 1.9 * night;
     const a = (t / NIGHT_FROM) * Math.PI; // 太阳白天自东向西；夜里月亮停在高处
-    light = night > 0.5 ? new THREE.Vector3(-14, 42, 20) : new THREE.Vector3(Math.cos(a) * 36, 14 + 30 * Math.sin(a), 18);
+    if (night > 0.5) light.set(-14, 42, 20); else light.set(Math.cos(a) * 36, 10 + 30 * Math.sin(a), 18);
+    light.normalize();
+    nature.sunDir.value.copy(light); nature.sunColor.value.copy(sun.color).multiplyScalar(1 - 0.75 * night);
+    nature.night.value = night; nature.time.value = performance.now() / 1000 % 3600;
     return night;
   };
-  return { scene, follow, setTime };
+  return { scene, follow, setTime, setQuality };
 }

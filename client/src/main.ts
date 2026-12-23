@@ -3,6 +3,7 @@ import { LONG_PRESS, pickTarget, WINDUP } from '../../shared/interact.ts';
 import { probe, propSpawns, roomAt, solidsNear, terrainHeight, turnstileAt } from '../../shared/level.ts';
 import { Btn, eyeHeight } from '../../shared/sim.ts';
 import { COLORS, MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
+import { type Environment, environmentAt, environments } from '../../shared/terrain.ts';
 import { Avatar } from './avatar.ts';
 import { Glass } from './glass.ts';
 import { Props } from './props.ts';
@@ -19,20 +20,44 @@ const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
 
 // ---------- 渲染 ----------
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// 画布不要透明通道：枝叶边缘的半透明像素否则会透出网页底色
+const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ?? undefined;
+const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
 renderer.shadowMap.enabled = true;
-const { scene, follow, setTime } = createWorld();
-const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 400);
+renderer.toneMapping = THREE.NeutralToneMapping; // 压住天空和雪的高光，同时保持角色与道具的原色
+const { scene, follow, setTime, setQuality } = createWorld(renderer);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 2600);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
-resize();
+
+// 画质：自动时从高开始，帧率不够就降一档
+const QUALITY = ['低', '中', '高'];
+const savedQuality = localStorage.getItem('quality');
+let autoQuality = savedQuality === null, quality = autoQuality ? 2 : Math.max(0, Math.min(2, Number(savedQuality) || 0)), slow = 0;
+function applyQuality() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, [0.8, 1, 1.5][quality]));
+  setQuality(quality); resize();
+  $('quality').textContent = `画质：${autoQuality ? `自动（${QUALITY[quality]}）` : QUALITY[quality]}`;
+}
+$('quality').onclick = () => { // 自动 → 高 → 中 → 低 → 自动
+  if (autoQuality) { autoQuality = false; quality = 2; } else if (quality) quality--; else { autoQuality = true; quality = 2; }
+  if (autoQuality) localStorage.removeItem('quality'); else localStorage.setItem('quality', String(quality));
+  applyQuality();
+};
+/** 连续 4 秒低于 40 帧就降一档。切到后台再回来的那种长帧不算。 */
+function watchFrames(dt: number) {
+  if (!autoQuality || !quality || dt > 0.2) return;
+  slow = fps < 40 ? slow + dt : 0;
+  if (slow > 4) { slow = 0; quality--; applyQuality(); }
+}
+applyQuality();
 
 // ---------- 状态 ----------
+let fps = 60;
 let net: Net | null = null, session: Session | null = null, roster: RosterEntry[] = [];
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
 const props = new Props(scene), glass = new Glass(scene), turnstiles = new Turnstiles(scene);
@@ -63,6 +88,24 @@ function setView(third: boolean, orbit: boolean) {
 input.onToggleView = () => setView(!thirdPerson, false);
 input.onToggleOrbit = () => setView(true, !input.orbit);
 input.onZoom = (steps) => { zoom = Math.max(1.2, Math.min(8, zoom * 1.15 ** steps)); };
+
+// ---------- 前往其他环境 ----------
+let here: Environment | null = null;
+for (const [to, e] of environments.entries()) {
+  const b = document.createElement('button'), about = document.createElement('small');
+  b.type = 'button'; b.dataset.env = e.id; about.textContent = e.about;
+  b.append(e.name, about);
+  b.onclick = () => { net?.send({ t: 'travel', to }); input.lock(); };
+  $('places').append(b);
+}
+/** 到了新环境：面向最好看的方向，并在菜单里标出来 */
+function noticePlace(x: number) {
+  const e = environmentAt(x);
+  if (e === here) return;
+  if (here) { input.yaw = e.spawn.yaw; input.pitch = 0; cameraDistance = 0; notice(`${e.name} · ${e.about}`); }
+  here = e;
+  for (const b of $('places').children as HTMLCollectionOf<HTMLElement>) b.setAttribute('aria-current', String(b.dataset.env === e.id));
+}
 
 // ---------- 文字聊天：Enter 打开，Enter 发送 ----------
 const chat = $<HTMLInputElement>('chat');
@@ -131,7 +174,7 @@ async function start(room: string | null) {
 
 function toLobby(error = '') {
   net?.close();
-  net = null; session = null; roster = [];
+  net = null; session = null; roster = []; here = null;
   for (const a of avatars.values()) a.avatar.dispose();
   avatars.clear();
   props.update(new Map());
@@ -293,15 +336,17 @@ function placeCamera(v: View, dt: number) {
   camera.position.copy(eye).addScaledVector(look, -cameraDistance);
 }
 
-let last = performance.now(), idle = 0, fps = 60, debugAt = 0;
+let last = performance.now(), idle = 0, debugAt = 0;
 renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实际执行的时刻有早有晚，会让动作抖动
   const dt = Math.max(0, Math.min(0.25, (now - last) / 1000));
   last = now;
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
+  watchFrames(dt);
   input.poll(dt);
   if (session) session.update(dt, () => input.sample(), input);
   const me = session?.views.get(session.id);
   if (session && me) {
+    noticePlace(me.x);
     const night = setTime(session.day);
     syncAvatars(session.views, dt, night);
     glass.update(dt, night);
@@ -314,13 +359,13 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     updateVoice(me);
     updateHands(me, dt);
     for (const [id, a] of avatars) a.avatar.showTag(camera.position, id === session.id);
-    follow(me);
+    follow(me, camera);
   } else {
     idle += dt * 0.05;
     setTime(0.25);
     camera.position.set(Math.sin(idle) * 34, 15, Math.cos(idle) * 34);
     camera.lookAt(0, 2, 0);
-    follow({ x: 0, y: 0, z: 0 });
+    follow({ x: 0, y: 0, z: 0 }, camera);
   }
   const locked = input.armsLocked;
   $('arms').textContent = locked[0] && locked[1] ? '双手已锁定' : locked[0] ? '左手已锁定' : locked[1] ? '右手已锁定' : '';
@@ -346,4 +391,4 @@ function clearView(id: number) {
   }
   return clear / 81;
 }
-if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, glass, clearView } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, glass, clearView, renderer, scene, follow, setTime, get quality() { return quality; } } });

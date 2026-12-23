@@ -3,7 +3,7 @@ import type { Stroke } from './glass.ts';
 import type { GlassConfig } from './glass-config.ts';
 import type { Command, PlayerState } from './sim.ts';
 
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -26,6 +26,7 @@ export type ClientMsg =
   | { t: 'hello'; v: number; name: string; color: number; room: string | null; token: string | null }
   | { t: 'c'; c: WireCommand[] }
   | { t: 'chat'; text: string }
+  | { t: 'travel'; to: number }                                                // 前往某个环境，序号见 shared/terrain.ts
   | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家
   | { t: 'rtc'; to: number; data: unknown }
   | { t: 'tune'; key: string; value: number } // 调第一关的参数，仅开发模式有效

@@ -9,7 +9,7 @@ import { DEV_TOOLS } from '../../shared/flags.ts';
 import { createDevTools } from './dev-tools.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
-import { Props } from './world/props.ts';
+import { GRIP, Props } from './world/props.ts';
 import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
 import { Net } from './net/net.ts';
@@ -252,7 +252,12 @@ addEventListener('beforeunload', (e) => { if (session) e.preventDefault(); });
 announcePage();
 
 // ---------- 主循环 ----------
-const NOTHING = { r: 0, tool: false, cloth: false };
+const NOTHING = { r: 0, grip: 0, cloth: false };
+function heldBy(v: View) {
+  if (v.holding >= 0) return NOTHING;
+  const { r, kind } = propSpawns[-v.holding - 1];
+  return { r, grip: kind === 'ball' ? 0 : GRIP[kind], cloth: kind === 'cloth' };
+}
 function updateVoice(me: View) {
   const s = session!, here = roomAt(me.x, me.y, me.z), sameRoom = (p: { x: number; y: number; z: number }) => roomAt(p.x, p.y, p.z) === here;
   const speakers = new Map([...s.views].filter(([id]) => id !== s.id).map(([id, v]) => [id, { x: v.x, y: v.y + eyeHeight(v.h), z: v.z, yaw: v.yaw, sealed: !sameRoom(v) }]));
@@ -279,14 +284,19 @@ const MIC: Record<MicState, string> = {
   on: '麦克风已开', muted: '麦克风已静音', pending: '', denied: '没有可用的麦克风，只能听。请检查设备和浏览器的麦克风权限，再刷新页面。', insecure: '当前网址不能用麦克风，请用 https 链接打开。',
 };
 
-const armIcons = [$('arm-left'), $('arm-right')];
-/** 左右上角的举手图标 */
-function showArms() {
-  for (const [i, state] of input.armStates.entries()) {
-    const icon = armIcons[i];
-    if (icon.dataset.state === (state ?? undefined)) continue;
-    if (state) icon.dataset.state = state; else delete icon.dataset.state;
-    icon.setAttribute('aria-label', `${i ? '右' : '左'}手${state === 'locked' ? '已锁定举起' : '举起'}`);
+const armIcons = [[$('arm-left'), $('side-left')], [$('arm-right'), $('side-right')]];
+/** 举手图标在左右上角；边举边指（侧平举）时换成屏幕两侧的横向图标 */
+function showArms(me: View) {
+  for (const [i, { state, progress }] of input.armStates.entries()) {
+    const side = !me.holding && me.buttons & (i ? Btn.Drop : Btn.Use) ? 1 : 0;
+    for (const [pose, icon] of armIcons[i].entries()) {
+      const next = pose === side ? state : null;
+      if (next === 'raised') icon.style.setProperty('--p', String(progress));
+      if (icon.dataset.state === (next ?? undefined)) continue;
+      icon.classList.toggle('pop', next === 'locked' && icon.dataset.state === 'raised'); // 刚锁定才弹，从侧平举换回来不弹
+      if (next) icon.dataset.state = next; else delete icon.dataset.state;
+      icon.ariaLabel = `${i ? '右' : '左'}手${pose ? '侧平举' : '举起'}${next === 'locked' ? '，已锁定' : ''}`;
+    }
   }
 }
 
@@ -319,8 +329,8 @@ function syncAvatars(views: Map<number, View>, dt: number, night: number) {
       scene.add(a.avatar.root);
     }
     const self = id === session!.id;
-    a.avatar.update(view, dt, self && !thirdPerson,
-      view.holding < 0 ? { r: propSpawns[-view.holding - 1].r, tool: propSpawns[-view.holding - 1].kind !== 'ball', cloth: propSpawns[-view.holding - 1].kind === 'cloth' } : NOTHING,
+    a.avatar.update(view, dt, self && !thirdPerson ? camera : null,
+      heldBy(view),
       self ? voice.myLevel : voice.level(id), night, under.get(id) ?? null, loaded.has(id));
   }
 }
@@ -365,6 +375,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     placeCamera(me, dt);
     updateVoice(me);
     updateWindup(me, dt);
+    showArms(me);
     for (const [id, a] of avatars) a.avatar.showTag(camera.position, id === session.id);
     follow(me, camera);
   } else {
@@ -374,7 +385,6 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     camera.lookAt(0, 2, 0);
     follow({ x: 0, y: 0, z: 0 }, camera);
   }
-  showArms();
   if (DEV_TOOLS && session && me && !dev!.debug.hidden && now > debugAt) {
     debugAt = now + 200;
     dev!.debug.textContent = `帧率 ${fps.toFixed(0)}   延迟 ${net!.rtt.toFixed(0)} ms   未确认指令 ${session.pendingCount}\n`

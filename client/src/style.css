@@ -44,13 +44,21 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 @keyframes target { from { transform: scale(.4); } }
 .corner { position: absolute; left: 16px; top: 16px; display: flex; gap: 10px; align-items: flex-start; }
 .corner.right { left: auto; right: 16px; }
-.arm { visibility: hidden; flex: none; width: 60px; height: 75px; padding: 6px 6px 0; border-radius: 12px; }
+.arm { visibility: hidden; flex: none; position: relative; width: 76px; height: 76px; display: grid; place-items: center; }
 .arm[data-state] { visibility: visible; }
-.arm[data-state="raised"] { opacity: .6; } /* 还没锁定，松手就放下 */
-.arm[data-state="locked"] { background: #f4efe6e6; }
+.arm svg { position: relative; width: 48px; height: 60px; }
+/* 圆饼转满就锁定；锁定后圆饼消失，手弹一下 */
+.arm:not(.side)[data-state="raised"]::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#fff calc(var(--p) * 1turn), #26303a66 0); }
+.arm.pop svg { animation: locked .25s ease-out; }
+@keyframes locked { 40% { transform: scale(1.25); } }
+.arm.side { position: absolute; top: 50%; margin-top: -38px; }
+.side svg { width: 60px; height: 48px; }
+#side-left { left: 16px; }
+#side-right { right: 16px; }
 #arm-right use { transform: scaleX(-1); transform-origin: 24px 0; }
+#side-right use { transform: scaleX(-1); transform-origin: 30px 0; }
 .arm use { fill: var(--mine); }
-.arm use:first-child { fill: var(--ink); stroke: var(--ink); stroke-width: 4; } /* 垫在下面当描边，手指和手掌之间不留线 */
+.arm use:first-child { fill: var(--ink); stroke: var(--ink); stroke-width: 4; } /* 垫在下面当描边，手和胳膊之间不留线 */
 #debug { position: absolute; }
 #room, #roster, #debug { margin: 0; background: #f4efe6e6; border-radius: 12px; padding: 8px 14px; }
 #room { display: flex; gap: 10px; align-items: center; }

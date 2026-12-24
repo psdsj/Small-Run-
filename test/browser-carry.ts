@@ -26,6 +26,10 @@ await run(async () => {
   const speed = (p: Page, id: number) => p.evaluate(`new Promise((ok) => { let from; (function f(now) { // 按帧的实际时刻算，机器忙时也准
     const v = __game.session.views.get(${id}); if (!from && now) from = { x: v.x, z: v.z, now };
     from && now - from.now > 300 ? ok(Math.hypot(v.x - from.x, v.z - from.z) / (now - from.now) * 1000) : requestAnimationFrame(f); })(); })`) as Promise<number>;
+  // 刚进场是高画质，和别的测试一起跑时只有 10 帧左右，几秒后才自动降档；轻点的判定和测速都要等帧率稳定
+  await A.evaluate(`new Promise((ok, no) => { const t0 = performance.now(); let last = t0, calm = t0; (function f() {
+    const now = performance.now(); if (now - last > 34) calm = now; last = now;
+    now - calm > 1000 ? ok() : now - t0 > 20000 ? no(new Error('帧率一直不稳')) : requestAnimationFrame(f); })(); })`);
   await A.evaluate('__game.input.yaw = 2.6');
   await A.keyboard.down('w'); await A.keyboard.press('ShiftLeft'); await sleep(300);
   assert.ok(await speed(A, a) > 3, '轻点 Shift 应锁定奔跑');
@@ -103,10 +107,18 @@ await run(async () => {
 
   // 举手按住 2 秒锁定，松开仍举着，再按一次放下
   const arms = async () => (await get<number>(A, `views.get(${a}).buttons`)) & 32;
-  const icon = (side: string) => A.$eval(`#arm-${side}`, (e) => (e as SVGElement).dataset.state);
+  const icon = (side: string) => A.$eval(`#arm-${side}`, (e) => (e as HTMLElement).dataset.state);
   await A.keyboard.down('q'); await sleep(300); assert.equal(await icon('left'), 'raised'); await sleep(1900); await A.keyboard.up('q'); await sleep(150);
   assert.ok(await arms(), '应锁定举手'); assert.equal(await icon('left'), 'locked'); assert.equal(await icon('right'), undefined);
-  await A.keyboard.down('e'); await sleep(200); await shot(A, '42-arm-icons'); await A.keyboard.up('e');
+  await A.keyboard.down('e'); await sleep(900); await shot(A, '42-arm-icons');
+  // 边举边指：图标从角上换到屏幕两侧
+  const sideIcon = (s: string) => A.$eval(`#side-${s}`, (e) => (e as HTMLElement).dataset.state);
+  await A.mouse.down(); await A.mouse.down({ button: 'right' }); await sleep(2300); // 比锁定所需的 2 秒长
+  assert.equal(await sideIcon('left'), 'locked'); assert.equal(await sideIcon('right'), 'raised', '侧平举不应参与锁定'); assert.equal(await icon('left'), undefined);
+  await shot(A, '46-side-icons');
+  await A.mouse.up(); await A.mouse.up({ button: 'right' }); await sleep(150);
+  assert.equal(await sideIcon('left'), undefined); assert.equal(await icon('left'), 'locked');
+  await A.keyboard.up('e');
   await A.keyboard.press('q', { delay: 60 }); await sleep(150);
   assert.ok(!await arms(), '再按一次应放下'); assert.equal(await icon('left'), undefined);
 

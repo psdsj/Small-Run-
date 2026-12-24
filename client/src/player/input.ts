@@ -38,7 +38,7 @@ export class Input {
   private mouse = 0;
   private tapped = 0;           // 两个 tick 之间按下又松开的键也不能丢
   private sit = false;
-  private arms = [{ bit: Btn.RaiseL, since: 0, locked: false }, { bit: Btn.RaiseR, since: 0, locked: false }];
+  private arms = [{ bit: Btn.RaiseL, point: Btn.Use, since: 0, locked: false }, { bit: Btn.RaiseR, point: Btn.Drop, since: 0, locked: false }];
   private sprint = false; private shiftAt = 0;
   private pad = { mx: 0, mz: 0, buttons: 0, down: new Set<number>() };
   private canvas: HTMLCanvasElement;
@@ -164,8 +164,14 @@ export class Input {
     return { buttons, mx, mz, yaw: this.yaw, pitch: this.pitch };
   }
 
-  /** 左右手：raised 按着才举，locked 松开也举着 */
-  get armStates() { return this.arms.map((a) => a.locked ? 'locked' : a.since && a.since !== Infinity ? 'raised' : null); }
+  /** 左右手：raised 按着才举，locked 松开也举着。progress：离锁定还有多远，0–1 */
+  get armStates() {
+    const now = performance.now();
+    return this.arms.map((a) => ({
+      state: a.locked ? 'locked' : a.since && a.since !== Infinity ? 'raised' : null,
+      progress: a.since ? Math.max(0, Math.min(1, (now - a.since) / STICKY_MS)) : 0,
+    }));
+  }
 
   /** [原版] 举手按久了会锁定，腾出手指；再按一次解除。 */
   private holdArms(buttons: number) {
@@ -175,7 +181,8 @@ export class Input {
       if (down && !a.since) {
         a.since = now;
         if (a.locked) { a.locked = false; a.since = Infinity; } // 这一下只用于解锁
-      } else if (down && now - a.since > STICKY_MS) a.locked = true;
+      } else if (down && !a.locked && a.since !== Infinity && buttons & a.point) a.since = now; // 侧平举不算举手，放开后重新计时
+      else if (down && now - a.since > STICKY_MS) a.locked = true;
       if (a.since === Infinity) buttons &= ~a.bit;
       if (!down) a.since = 0;
       if (a.locked) buttons |= a.bit;

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { propSpawns } from '../../../shared/world/map.ts';
+import type { PropKind } from '../../../shared/world/props.ts';
 import type { PropView } from '../net/session.ts';
+
+/** 双手捧着小件时，手心离中线多远，按下面画的外形宽度定；球按半径算，不在这里 */
+export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.105, kettle: 0.16, ice: 0.145, cloth: 0.13 };
 
 interface Item { root: THREE.Object3D; last: THREE.Vector3 | null; puffs?: THREE.Sprite[]; glow?: THREE.MeshLambertMaterial; lamp?: THREE.SpotLight }
 

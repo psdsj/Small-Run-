@@ -50,7 +50,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 3. `client/src/world/props.ts`：外观。**没有写外观的种类会被画成对讲机。**
 4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `step`。用法不给提示，效果要能从画面或声音看出来。
 
-除球以外都按单手工具处理：拿在右手，落地后很快停下。
+所有物品都用双手拿、双手举过头顶。球以外的捧得高一些，两手的间距写在 `client/src/world/props.ts` 的 `GRIP`；落地后很快停下。
 
 ## 加一种机制
 

@@ -1,6 +1,7 @@
 // 这一关自己的消息，由 shared/protocol.ts 并入总的消息定义。
 import type { GlassConfig } from './config.ts';
 import type { Stroke } from './pane.ts';
+import type { PuzzleState } from './puzzle.ts';
 
 export type FogGlassClientMsg =
   | { t: 'tune'; key: string; value: number }; // 调参数，仅 DEV_TOOLS 时有效
@@ -9,4 +10,5 @@ export type FogGlassServerMsg =
   | { t: 'pane'; ink: string }                                                 // 进房间时：玻璃上已有的笔迹
   | { t: 'film'; film: string; ready: boolean; hot: boolean; cold: boolean; hold: number } // 起雾的程度，变化时 10Hz
   | { t: 'config'; config: GlassConfig }                                       // 当前的参数
+  | { t: 'puzzle'; question: number[] | null; filled: boolean[]; state: PuzzleState } // 谜题，变化时发送
   | { t: 'ink'; s: Stroke[] };                                                 // 新的笔画与擦拭

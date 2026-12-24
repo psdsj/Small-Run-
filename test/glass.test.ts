@@ -12,14 +12,14 @@ import { GROUND } from '../shared/world/terrain.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
 import { Btn, type Command, type PlayerState } from '../shared/player/sim.ts';
 
-const at = (side: number, u = 2): Source => ({ side, u, v: 0.9 });
+const at = (side: number, u = 1): Source => ({ side, u, v: 0.9 });
 const wait = (p: Pane, s: number, hot: Source | null = null, ice: Source | null = null) => { for (let i = 0; i < Math.round(s * 60); i++) p.step(hot, ice); };
-const seconds = (p: Pane, u = 2) => { let n = 0; while (!p.ready && n < 6000) { p.step(at(-1, u), at(1, u)); n++; } return n / 60; };
+const seconds = (p: Pane, u = 1) => { let n = 0; while (!p.ready && n < 6000) { p.step(at(-1, u), at(1, u)); n++; } return n / 60; };
 const near = (a: number, b: number, eps = 0.05) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
 const thickest = (p: Pane) => Math.max(...p.film);
 
 test('起雾恰好用时 fogSeconds，与站位、谁先到无关', () => {
-  for (const fogSeconds of [5, 2]) for (const u of [0, 2, 4]) for (const early of [null, 'hot', 'ice']) {
+  for (const fogSeconds of [5, 2]) for (const u of [0, 1, 2]) for (const early of [null, 'hot', 'ice']) {
     const p = new Pane({ ...defaultConfig(), fogSeconds });
     if (early) wait(p, 10, early === 'hot' ? at(-1, u) : null, early === 'ice' ? at(1, u) : null);
     near(seconds(p, u), fogSeconds);
@@ -43,7 +43,7 @@ test('道具离开后立即停止起雾，停留 holdSeconds，再用 fadeSecond
   const half = Float32Array.from(p.film);
   wait(p, 3, at(-1)); assert.deepEqual(p.film, half, '只剩一件时不应继续变浓');
   seconds(p); const full = thickest(p);
-  wait(p, 5.9); assert.equal(thickest(p), full, '停留期间不应变淡'); assert.ok(p.canWrite(2, 1));
+  wait(p, 5.9); assert.equal(thickest(p), full, '停留期间不应变淡'); assert.ok(p.canWrite(1, 1));
   wait(p, 2.1); near(thickest(p), 0.5); 
   wait(p, 2.1); assert.equal(thickest(p), 0); assert.ok(!p.ready);
 });
@@ -57,7 +57,7 @@ test('写过的地方不再起雾；布擦掉后须两件道具都在才重新�
   assert.equal(p.ink[spot], 0); assert.ok(!p.canWrite(1.2, 1));
   wait(p, 10); assert.ok(!p.canWrite(1.2, 1), '没有道具不应自己起雾');
   wait(p, 5, at(-1), at(1)); assert.ok(p.canWrite(1.2, 1));
-  p.apply([100, 100, 3900, 1800, 0, 14]);
+  p.apply([100, 100, 1900, 1800, 0, 14]);
   const copy = new Uint8Array(p.ink.length); unpackInk(packInk(p.ink), copy);
   assert.deepEqual(copy, p.ink);
 });

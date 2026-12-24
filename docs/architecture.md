@@ -111,4 +111,5 @@ git push origin main
 
 - `client/src/net/session.ts` 和 `client/src/player/avatar.ts` 直接引用第一关的 `touch.ts`（手贴在玻璃上的位置）。再有关卡需要手贴某个表面时，改成关卡接口的一部分。
 - 物品的种类、外观和用途分散在三处，见“加一种物品”。种类多了以后可以合并成一张表。
-- 没有关卡进度、通关判定和重置；重建房间才会恢复初始状态。
+- 没有统一的关卡进度。第一关自己判定完成，并在两间都没人时重置，见 `shared/levels/fog-glass/puzzle.ts`。
+- 图案牌的外观 `client/src/world/props.ts` 直接引用第一关的图案。

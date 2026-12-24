@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { propSpawns } from '../../../shared/world/map.ts';
 import type { PropKind } from '../../../shared/world/props.ts';
+import { TILE_SIZE } from '../../../shared/levels/fog-glass/layout.ts';
+import { symbolTexture } from '../levels/fog-glass/symbol-art.ts';
 import type { PropView } from '../net/session.ts';
 import { lighting } from './lighting.ts';
 
 /** 双手捧着小件时，手心离中线多远，按下面画的外形宽度定；球按半径算，不在这里 */
-export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.105, kettle: 0.16, ice: 0.145, cloth: 0.13 };
+export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.105, kettle: 0.16, ice: 0.145, cloth: 0.13, tile: 0.165 };
 
 interface Item { root: THREE.Object3D; last: THREE.Vector3 | null; puffs?: THREE.Sprite[]; glow?: THREE.MeshLambertMaterial; lamp?: THREE.SpotLight }
 
@@ -35,7 +37,7 @@ export class Props {
       scene.add(s);
       return s;
     });
-    this.items = propSpawns.map(({ kind, r, color }) => {
+    this.items = propSpawns.map(({ kind, r, color, symbol }) => {
       const root = new THREE.Group(), main = new THREE.MeshLambertMaterial({ color });
       if (kind === 'ball') {
         part(root, new THREE.SphereGeometry(r, 24, 16), main);
@@ -55,6 +57,13 @@ export class Props {
         part(root, new THREE.BoxGeometry(0.2, 0.17, 0.2).rotateY(0.3), ice, 0, -0.055, 0);
         part(root, new THREE.BoxGeometry(0.12, 0.1, 0.12).rotateY(-0.5), ice, 0.01, 0.08, 0.01);
         return { root, last: null, puffs: puffs('#d3f0ff') };
+      }
+      if (kind === 'tile') { // 两面都有图案，且都是正的：拿的人和对面的人看到的一样
+        const face = new THREE.MeshLambertMaterial({ map: symbolTexture(symbol ?? null, '#26303a', '#f4efe6') }), size = TILE_SIZE - 0.04;
+        part(root, new THREE.BoxGeometry(TILE_SIZE, TILE_SIZE, 0.05), main);
+        part(root, new THREE.PlaneGeometry(size, size), face, 0, 0, 0.0265);
+        part(root, new THREE.PlaneGeometry(size, size).rotateY(Math.PI), face, 0, 0, -0.0265);
+        return { root, last: null };
       }
       if (kind === 'cloth') { // 随手团起来的一块布
         const geo = new THREE.SphereGeometry(0.1, 18, 12), p = geo.getAttribute('position');

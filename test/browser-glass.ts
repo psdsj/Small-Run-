@@ -29,15 +29,15 @@ await run(async () => {
   await Promise.all([[A, -1], [B, 1]].map(async ([page, s]) => {
     const p = page as Page, side = s as number;
     await walkTo(p, side * 3, 15.5, 0.3);
-    if (p === A) { await aim(p, 0, 2.5, 21); await sleep(150); await shot(p, '18-rooms-outside'); }
+    if (p === A) { await aim(p, 0, 2.5, 22); await sleep(150); await shot(p, '18-rooms-outside'); }
     if (p === A) { // 从转门口拍到门里
       await walkTo(p, side * 3, 17.4, 0.2); await aim(p, -3, 2.3, 19); await sleep(200); await shot(p, '23-turnstile');
       await p.keyboard.down('w'); await sleep(550); await shot(p, '24-turnstile-inside'); await p.keyboard.up('w');
     }
-    await walkTo(p, side * 3, 19.6); await sleep(400);
+    await walkTo(p, side * 3, 19.8); await walkTo(p, side * 4.7, p === A ? 20.6 : 19.8, 0.2); await sleep(400);
     await grab(p, p === A ? 14 : 16);
-    await walkTo(p, side * 0.7, 21, 0.2);
-    await aim(p, 0, 2.3, 21);
+    await walkTo(p, side * 0.7, 22, 0.2);
+    await aim(p, 0, 2.3, 22);
   }));
   const t0 = performance.now();
   await sleep(2200); await shot(A, '19-fogging');
@@ -46,9 +46,9 @@ await run(async () => {
   assert.ok(await ev<number>(A, `__game.voice.stats(${b}).gain`) < 0.001, '应完全隔音');
 
   await putDown(A); await putDown(B);
-  await walkTo(A, -0.95, 21, 0.15);
+  await walkTo(A, -0.95, 22, 0.15);
   // 写 "R7"：不对称，能看出对面是镜像
-  const strokes = [[[20.5, 1.9], [20.5, 2.5], [20.75, 2.4], [20.5, 2.2], [20.78, 1.9]], [[21.05, 2.5], [21.4, 2.5], [21.15, 1.9]]];
+  const strokes = [[[21.5, 1.9], [21.5, 2.5], [21.75, 2.4], [21.5, 2.2], [21.78, 1.9]], [[22.05, 2.5], [22.4, 2.5], [22.15, 1.9]]];
   for (const line of strokes) {
     await aim(A, -0.05, line[0][1], line[0][0]); await sleep(60);
     await A.mouse.down(); await sleep(60);
@@ -59,18 +59,31 @@ await run(async () => {
     if (line === strokes[1]) await shot(A, '20-writing');
     await A.mouse.up(); await sleep(60);
   }
-  await walkTo(B, 1.4, 21, 0.2); await aim(B, 0, 2.2, 21); await sleep(250);
+  await walkTo(B, 1.4, 22, 0.2); await aim(B, 0, 2.2, 22); await sleep(250);
   await shot(B, '21-mirrored');
   const wrote = await ink(B);
   assert.ok(wrote > 300, `对面只看到 ${wrote} 格`);
   assert.equal(await ink(A), wrote);
 
-  await walkTo(A, -3, 22.2, 0.2); await grab(A, 15);
-  await walkTo(A, -0.9, 21, 0.2);
-  await aim(A, -0.05, 2.45, 20.4); await A.mouse.down();
-  for (const y of [2.45, 2.2, 1.95]) for (let z = 20.4; z < 21.55; z += 0.06) { await aim(A, -0.05, y, z); await sleep(18); }
+  await walkTo(A, -4.6, 23.4, 0.2); await grab(A, 15);
+  await walkTo(A, -0.9, 22, 0.2);
+  await aim(A, -0.05, 2.45, 21.4); await A.mouse.down();
+  for (const y of [2.45, 2.2, 1.95]) for (let z = 21.4; z < 22.55; z += 0.06) { await aim(A, -0.05, y, z); await sleep(18); }
   await shot(A, '22-wiping'); await A.mouse.up(); await sleep(200);
   assert.ok(await ink(B) < wrote * 0.05, `擦完还剩 ${await ink(B)} / ${wrote}`);
+
+  // 谜题：A 抬头看题目，B 按题目从架子上取牌放进槽里
+  await walkTo(A, -2, 22, 0.2); await aim(A, -0.2, 3.88, 22); await sleep(200); await shot(A, '26-question');
+  await walkTo(B, 3.2, 23.2, 0.2); await aim(B, 3.2, 2, 25.1); await sleep(200); await shot(B, '27-tiles');
+  const question = await ev<number[]>(A, '__game.levels[0].puzzle.msg.question');
+  for (const [i, symbol] of question.entries()) {
+    const x = 1.2 + symbol * 0.5, z = 22 + (i - 2) * 0.52;
+    await walkTo(B, x, 24.4, 0.15); await grab(B, 17 + symbol);
+    await walkTo(B, 4.6, 23.2, 0.3); await walkTo(B, 5.2, z, 0.12); await walkTo(B, 5.62, z, 0.12);
+    await B.evaluate('__game.input.yaw = -Math.PI / 2; __game.input.pitch = -0.3'); await sleep(200); await putDown(B);
+  }
+  await walkTo(B, 4.2, 22, 0.2); await aim(B, 6.2, 2, 22); await sleep(400); await shot(B, '28-solved');
+  assert.equal(await ev(B, '__game.levels[0].puzzle.msg.state'), 'solved');
 
   if (!DEV_TOOLS) { // main 分支没有调参面板
     await A.keyboard.press('F4'); await sleep(300);

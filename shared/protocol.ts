@@ -2,7 +2,7 @@
 import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
 import type { Command, PlayerState } from './player/sim.ts';
 
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz

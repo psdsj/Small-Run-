@@ -1,34 +1,40 @@
-// 「起雾的玻璃」的场地：A（西，暖色）、B（东，冷色）两个房间，中间隔着一整面玻璃。
+// 「起雾的玻璃」的场地：A（西，暖色）、B（东，冷色）两个房间，中间的墙上有一块玻璃。A 房有题目，B 房有答案。
 import { PALETTE, type Solid, solid } from '../../world/solid.ts';
 import { GROUND } from '../../world/terrain.ts';
+import type { PropSpawn } from '../../world/props.ts';
+import { SYMBOLS } from './symbols.ts';
 import { inZone, type LevelLayout, type Turnstile, type Zone } from '../level.ts';
 
 const G = GROUND, { red: RED, blue: BLUE, white: WHITE, floor: FLOOR } = PALETTE;
-export const GLASS = { z: 21, w: 4, y: G + 0.6, h: 1.9, half: 0.05 }; // 玻璃位于 x = 0 平面，w 沿 Z
+export const GLASS = { z: 22, w: 2, y: G + 0.6, h: 1.9, half: 0.05 }; // 玻璃位于 x = 0 平面，w 沿 Z
 export const ROOMS = [{ side: -1, wall: '#dc8a5c', accent: RED }, { side: 1, wall: '#6f9fc4', accent: BLUE }] as const;
 const TOP = G + 3.3; // 举着队友也站得直
 export const ROOF = TOP;
 /** 转门：中心在 (±x, z)，hx 为净宽的一半，hz 为纵深的一半 */
-export const DOOR = { x: 3, z: GLASS.z - 2.55, hx: 0.95, hz: 0.7, top: G + 2.4 };
+export const DOOR = { x: 3, z: 18.45, hx: 0.95, hz: 0.7, top: G + 2.4 };
+
+// 每间内部 6.5 × 6.8 米；墙厚 0.3，下面是墙的中线
+const END = 6.65, NORTH = DOOR.z, SOUTH = 25.55, MID = (NORTH + SOUTH) / 2, DEEP = 3.4; // MID、DEEP：内部纵深的中点与一半
 
 const solids: Solid[] = [];
 const add = (...args: Parameters<typeof solid>) => { const s = solid(...args); solids.push(s); return s; };
 
 for (const { side, wall } of ROOMS) {
-  add('box', side * 2.45, GLASS.z + 2.55, G - 0.5, TOP, 2.45, 0.15, wall);
-  add('box', side * 4.75, GLASS.z, G - 0.5, TOP, 0.15, 2.4, wall);
+  add('box', side * 3.4, SOUTH, G - 0.5, TOP, 3.4, 0.15, wall);
+  add('box', side * END, MID, G - 0.5, TOP, 0.15, DEEP, wall);
   add('box', side * 1.025, DOOR.z, G - 0.5, TOP, 1.025, 0.15, wall);
-  add('box', side * 4.425, DOOR.z, G - 0.5, TOP, 0.475, 0.15, wall);
+  add('box', side * 5.375, DOOR.z, G - 0.5, TOP, 1.425, 0.15, wall);
   add('box', side * DOOR.x, DOOR.z, DOOR.top, TOP, DOOR.hx, 0.15, wall);
 }
-add('box', 0, GLASS.z, G, GLASS.y, 0.15, 2.4, WHITE);
-add('box', 0, GLASS.z, GLASS.y + GLASS.h, TOP, 0.15, 2.4, WHITE);
-for (const s of [-1, 1]) add('box', 0, GLASS.z + s * 2.2, GLASS.y, GLASS.y + GLASS.h, 0.15, 0.2, WHITE);
+add('box', 0, MID, G, GLASS.y, 0.15, DEEP, WHITE);
+add('box', 0, MID, GLASS.y + GLASS.h, TOP, 0.15, DEEP, WHITE);
+const beside = (DEEP - GLASS.w / 2) / 2; // 玻璃两侧墙的半宽
+for (const s of [-1, 1]) add('box', 0, GLASS.z + s * (GLASS.w / 2 + beside), GLASS.y, GLASS.y + GLASS.h, 0.15, beside, WHITE);
 add('box', 0, GLASS.z, GLASS.y, GLASS.y + GLASS.h, GLASS.half, GLASS.w / 2, '#ffffff').glass = true;
 const walls = solids.slice();
 
-add('box', 0, GLASS.z, TOP, TOP + 0.2, 5.1, 2.9, WHITE);
-add('box', 0, GLASS.z, G - 0.5, G + 0.1, 4.95, 2.75, FLOOR);
+add('box', 0, MID, TOP, TOP + 0.2, 7, DEEP + 0.5, WHITE);
+add('box', 0, MID, G - 0.5, G + 0.1, 6.85, DEEP + 0.35, FLOOR);
 for (const { side, accent } of ROOMS) {
   const x = side * DOOR.x;
   for (const s of [-1, 1]) add('box', x + s * (DOOR.hx + 0.03), DOOR.z, G - 0.5, DOOR.top, 0.05, DOOR.hz, accent);
@@ -36,18 +42,38 @@ for (const { side, accent } of ROOMS) {
   add('box', x, DOOR.z, G - 0.5, G + 0.1, DOOR.hx + 0.02, DOOR.hz, FLOOR);
   add('cyl', x, DOOR.z, G, DOOR.top, 0.05, 0.05, WHITE);
 }
-const STAND = G + 0.85;
-for (const { side, accent } of ROOMS) for (const z of side < 0 ? [-1.2, 1.2] : [-1.2]) add('cyl', side * 3.9, GLASS.z + z, G, STAND, 0.28, 0.28, accent);
+// 放道具的台子
+const STAND = G + 0.85, stands = { kettle: [-5.4, 20.6], cloth: [-5.4, 23.4], ice: [5.5, 19.7] } as const;
+for (const [x, z] of Object.values(stands)) add('cyl', x, z, G, STAND, 0.28, 0.28, x < 0 ? RED : BLUE);
 
-const rooms = [[-4.75, 0], [0, 4.75]].map((x): Zone => ({ x: x as [number, number], y: [G - 0.5, TOP + 0.2], z: [GLASS.z - 2.55, GLASS.z + 2.55] }));
+// ---------- 谜题 ----------
+/** 题目屏幕：贴在玻璃上方、朝向 A 房的墙面上，B 房只能看到墙的背面。x 为屏幕表面；面对它时从左到右是 +Z */
+export const SCREEN_SIZE = 0.38;
+export const SCREENS = [-2, -1, 0, 1, 2].map((i) => ({ x: -0.21, y: G + 2.88, z: GLASS.z + i * 0.46 }));
+// 外壳一直嵌到墙的中线：薄片会把撞进来的人从背面挤出去，等于穿墙
+for (const { x, y, z } of SCREENS) add('box', x / 2, z, y - SCREEN_SIZE / 2, y + SCREEN_SIZE / 2, -x / 2, SCREEN_SIZE / 2, '#26303a');
+
+export const TILE_SIZE = 0.3;
+const DESK = G + 0.9, TILE_R = TILE_SIZE / 2;
+/** 答案槽：在 B 房东墙的台子上，面对它时从左到右是 +Z。坐标是牌放好后的中心，front 为台子的正面 */
+export const SLOTS = [-2, -1, 0, 1, 2].map((i) => ({ x: 6.2, y: DESK + TILE_R, z: MID + i * 0.52, front: 5.95 }));
+add('box', 6.225, MID, G, DESK, 0.275, 1.4, BLUE);
+/** 图案牌：排在 B 房南墙的架子上 */
+export const TILES = SYMBOLS.map((_, i): PropSpawn => ({ kind: 'tile', x: 1.2 + i * 0.5, y: DESK + TILE_R, z: 25.1, r: TILE_R, color: PALETTE.yellow, symbol: i }));
+add('box', 3.2, 25.125, G, DESK, 2.4, 0.275, BLUE);
+
+/** A、B 两间的范围 */
+export const ROOM_ZONES = [[-END, 0], [0, END]].map((x): Zone => ({ x: x as [number, number], y: [G - 0.5, TOP + 0.2], z: [NORTH, SOUTH] }));
 /** 是否在这一关的任一房间里 */
-export const inside = (p: { x: number; y: number; z: number }) => rooms.some((r) => inZone(r, p.x, p.y, p.z));
+export const inside = (p: { x: number; y: number; z: number }) => ROOM_ZONES.some((r) => inZone(r, p.x, p.y, p.z));
 
 export const fogGlass: LevelLayout = {
-  id: 'fog-glass', solids, walls, rooms,
+  id: 'fog-glass', solids, walls, rooms: ROOM_ZONES,
   turnstiles: ROOMS.map(({ side, accent }): Turnstile => ({ ...DOOR, x: side * DOOR.x, y: G, aside: side < 0 ? 1 : -1, accent })), // 东西放在两扇门之间的那片空地
   props: [
-    { kind: 'kettle', x: -3.9, z: GLASS.z - 1.2, r: 0.14, color: '#e4572e', y: STAND + 0.14 }, { kind: 'cloth', x: -3.9, z: GLASS.z + 1.2, r: 0.1, color: '#f2c14e', y: STAND + 0.1 },
-    { kind: 'ice', x: 3.9, z: GLASS.z - 1.2, r: 0.14, color: '#bfe9ff', y: STAND + 0.14 },
+    { kind: 'kettle', x: stands.kettle[0], z: stands.kettle[1], r: 0.14, color: '#e4572e', y: STAND + 0.14 },
+    { kind: 'cloth', x: stands.cloth[0], z: stands.cloth[1], r: 0.1, color: '#f2c14e', y: STAND + 0.1 },
+    { kind: 'ice', x: stands.ice[0], z: stands.ice[1], r: 0.14, color: '#bfe9ff', y: STAND + 0.14 },
+    ...TILES,
   ],
 };

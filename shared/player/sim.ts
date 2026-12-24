@@ -201,8 +201,9 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     if (isAbove(o, s.id, others) || isAbove(s, o.id, others)) continue;
     let dx = s.x - o.x, dz = s.z - o.z, d = Math.hypot(dx, dz);
     if (d >= RADIUS * 2) continue;
-    if (d < 1e-3) { dx = s.id < o.id ? 1 : -1; dz = 0; d = 1; }
-    const push = Math.min(RADIUS * 2 - d, PUSH_SPEED * DT) / d;
+    const gap = RADIUS * 2 - d;
+    if (d < 1e-3) { dx = s.id < o.id ? 1 : -1; dz = 0; d = 1; } // 完全重合：随便选个方向
+    const push = Math.min(gap, PUSH_SPEED * DT) / d;
     slide(s, dx * push, dz * push);
   }
 

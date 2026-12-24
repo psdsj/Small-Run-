@@ -4,6 +4,7 @@ import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke
 import { Btn, type Command, eyeHeight, type PlayerState } from '../../shared/player/sim.ts';
 import { type LevelClientMsg, type LevelServerMsg, SNAPSHOT_EVERY } from '../../shared/protocol.ts';
 import type { PropKind } from '../../shared/world/props.ts';
+import { PuzzleRun } from './fog-glass-puzzle.ts';
 import type { LevelHost, LevelRun } from './level.ts';
 
 const FILM_EVERY = 6; // 每 6 个 tick 发一次起雾程度 = 10Hz
@@ -13,13 +14,15 @@ export class FogGlassRun implements LevelRun {
   private strokes: Stroke[] = [];                       // 尚未发出的笔画
   private filmSent = '';
   private touches = new Map<number, [number, number]>(); // 各玩家的手指或布上一刻在玻璃上的位置（毫米）
+  readonly quiz: PuzzleRun;
   private host: LevelHost;
 
-  constructor(host: LevelHost) { this.host = host; }
+  constructor(host: LevelHost) { this.host = host; this.quiz = new PuzzleRun(host); }
 
   welcome(send: (msg: LevelServerMsg) => void) {
     send({ t: 'config', config: this.pane.config });
     send({ t: 'pane', ink: packInk(this.pane.ink) });
+    this.quiz.welcome(send);
     this.filmSent = ''; // 让新来的人也收到当前的雾
   }
 
@@ -27,10 +30,11 @@ export class FogGlassRun implements LevelRun {
     if (msg.t === 'tune' && this.host.tunable && setParam(this.pane.config, msg.key, msg.value)) this.host.broadcast({ t: 'config', config: this.pane.config });
   }
 
-  forget(id: number) { this.touches.delete(id); }
+  forget(id: number) { this.touches.delete(id); this.quiz.forget(id); }
 
   /** 空手按住左键书写，拿着布则擦拭。 */
   step(p: { id: number; state: PlayerState }, cmd: Command) {
+    this.quiz.step(p.state, p.id);
     const { config } = this.pane, s = p.state, cloth = s.holding < 0 && this.host.props[-s.holding - 1].spawn.kind === 'cloth';
     const able = cmd.buttons & Btn.Use && !s.daze && (!s.holding || cloth);
     const hit = able ? glassHit({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch, config.touchReach) : null;
@@ -44,6 +48,7 @@ export class FogGlassRun implements LevelRun {
   }
 
   tick(n: number) {
+    this.quiz.tick();
     this.pane.step(this.sourceOf('kettle'), this.sourceOf('ice'));
     if (n % SNAPSHOT_EVERY === 0 && this.strokes.length) this.host.broadcast({ t: 'ink', s: this.strokes.splice(0) });
     if (n % FILM_EVERY === 0) this.sendFilm();

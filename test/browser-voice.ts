@@ -49,7 +49,7 @@ await run(async () => {
   // 各拿一台对讲机，B 走远：直达声音变小变闷，对讲机仍然清楚
   await pick(A, 11); await pick(B, 12);
   const near = await get<Stats>(B, `voice.stats(${a})`);
-  await walkTo(B, -7, 20, 0.6); await sleep(500);
+  await walkTo(B, -8, 20, 0.4); await sleep(500);
   const far = await get<Stats>(B, `voice.stats(${a})`), pa = await view(B, a), pb = await view(B, b);
   console.log(`相距 ${Math.hypot(pa.x - pb.x, pa.z - pb.z).toFixed(1)}m：增益 ${near.gain.toFixed(2)}→${far.gain.toFixed(2)}，截止频率 ${near.cutoff | 0}→${far.cutoff | 0}`);
   assert.ok(far.gain < near.gain * 0.6 && far.cutoff < near.cutoff * 0.7 && far.radio < 0.01);
@@ -62,7 +62,7 @@ await run(async () => {
   await A.keyboard.press('Enter'); await A.keyboard.type('over'); await A.keyboard.press('Enter'); await sleep(200);
   assert.equal(await B.$eval('#said', (e) => e.textContent), '阿岩：over');
   // 走进隔音房间：直达声、对讲机、文字都断开
-  await walkTo(B, -6.5, 16, 0.4); await walkTo(B, -3, 16, 0.3); await walkTo(B, -3, 20, 0.4); await sleep(200);
+  await walkTo(B, -7, 16, 0.4); await walkTo(B, -3, 16, 0.3); await walkTo(B, -3, 20, 0.4); await sleep(200);
   assert.equal(await get(B, `session.views.get(${b}).holding`), 0, '转门应卸下对讲机');
   await A.mouse.down(); await sleep(700);
   const sealed = await get<Stats>(B, `voice.stats(${a})`);

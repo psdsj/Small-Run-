@@ -19,7 +19,6 @@ const LOCK_KEYS = [
   'ControlLeft', 'ControlRight', 'ShiftLeft', 'ShiftRight', 'Space', 'Enter', 'Minus', 'Equal',
 ];
 const EDIT_KEYS = new Set(['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyY', 'KeyZ', 'Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
-const TAP_MS = 250; // 轻点奔跑键 = 锁定奔跑，按住 = 按住期间奔跑
 
 export class Input {
   yaw = 0; pitch = 0;
@@ -41,7 +40,7 @@ export class Input {
   private tapped = 0;           // 两个 tick 之间按下又松开的键也不能丢
   private sit = false;
   private arms = [{ bit: Btn.RaiseL, point: Btn.Use, since: 0, locked: false }, { bit: Btn.RaiseR, point: Btn.Drop, since: 0, locked: false }];
-  private sprint = false; private shiftAt = 0;
+  private sprint = false;       // 奔跑锁定：按一下奔跑键开始，松开所有移动键才解除
   private pad = { mx: 0, mz: 0, buttons: 0, down: new Set<number>() };
   private canvas: HTMLCanvasElement;
   private onActive: (active: boolean) => void;
@@ -98,7 +97,7 @@ export class Input {
     this.keys.add(code);
     if (!action) { if (code === 'KeyB') this.onBots(); return; } // 测试功能的键，被玩家占用时让给玩家
     this.tapped |= BUTTONS[action] ?? 0;
-    if (action === 'run') this.shiftAt = performance.now();
+    if (action === 'run') this.sprint = true;
     if (action === 'sit') this.sit = !this.sit;
     if (action === 'view') this.onToggleView();
     if (action === 'orbit') this.onToggleOrbit();
@@ -106,7 +105,6 @@ export class Input {
     if (action === 'chat') this.onChat();
   }
   private lift(code: string) {
-    if (this.actions.get(code) === 'run' && this.keys.has(code)) this.sprint = performance.now() - this.shiftAt < TAP_MS && !this.sprint;
     this.keys.delete(code);
   }
 
@@ -165,7 +163,7 @@ export class Input {
     if (pressed(PAD_ORBIT)) this.onToggleOrbit();
     if (pressed(PAD_MUTE)) this.onMute();
     if (pressed(PAD_CHAT)) this.onChat();
-    if (sprint) this.sprint = !this.sprint;
+    if (sprint) this.sprint = true;
     if (sit) this.sit = !this.sit;
   }
 
@@ -177,8 +175,10 @@ export class Input {
     this.tapped = 0;
     buttons = this.holdArms(buttons);
     if (mx || mz || buttons & Btn.Jump) this.sit = false;
-    if (!mx && !mz) this.sprint = false;            // 停下即解除奔跑锁定
-    if (this.sprint || on('run')) buttons |= Btn.Run;
+    // 看按键而不是合成后的方向：左右换向时两个键会短暂同时按住、互相抵消，不算停下
+    const moving = on('forward') || on('back') || on('left') || on('right') || this.pad.mx || this.pad.mz;
+    this.sprint = !!moving && (this.sprint || !!on('run')); // 先按住奔跑键再走也算
+    if (this.sprint) buttons |= Btn.Run;
     if (this.sit) buttons |= Btn.Sit;
     return { buttons, mx, mz, yaw: this.yaw, pitch: this.pitch };
   }

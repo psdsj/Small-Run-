@@ -21,6 +21,7 @@ export class Net {
   private done = false;
   private everJoined = false;
   private pingTimer = 0;
+  private pings: number[] = []; // 还没收到回应的 ping 的发出时刻
   private profile: Profile;
   private events: NetEvents;
   private lag: number;
@@ -30,7 +31,20 @@ export class Net {
     this.profile = profile; this.room = room; this.events = events; this.lag = lag;
     if (room) this.token = sessionStorage.getItem(`token:${room}`);
     this.connect();
-    this.pingTimer = window.setInterval(() => this.send({ t: 'ping', n: performance.now() }), 1000);
+    this.pingTimer = window.setInterval(() => this.ping(), 1000);
+  }
+
+  /** 当前往返延迟（毫秒）；断线或还没测到时为 null。网络卡住、回应迟迟不来时，数值跟着等待时间上涨。 */
+  get latency() {
+    if (this.ws?.readyState !== WebSocket.OPEN || !this.rtt) return null;
+    return Math.max(this.rtt, this.pings.length ? performance.now() - this.pings[0] : 0);
+  }
+
+  private ping() {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    const n = performance.now();
+    this.pings.push(n);
+    this.send({ t: 'ping', n });
   }
 
   send(msg: ClientMsg) {
@@ -48,7 +62,7 @@ export class Net {
 
   private connect() {
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-    this.ws = ws;
+    this.ws = ws; this.rtt = 0; this.pings = [];
     ws.onopen = () => this.send({ t: 'hello', v: PROTOCOL_VERSION, ...this.profile, room: this.room, token: this.token });
     ws.onmessage = (e) => {
       const msg = JSON.parse(e.data) as ServerMsg;
@@ -64,11 +78,16 @@ export class Net {
 
   private handle(msg: ServerMsg) {
     if (this.done) return;
-    if (msg.t === 'pong') { this.rtt = performance.now() - msg.n; return; }
+    if (msg.t === 'pong') {
+      this.rtt = Math.max(0.1, performance.now() - msg.n); // 0 留给"还没测到"
+      this.pings = this.pings.filter((n) => n > msg.n);
+      return;
+    }
     if (msg.t === 'error') return this.finish(msg.code);
     if (msg.t === 'welcome') {
       this.room = msg.room; this.token = msg.token; this.retries = 0; this.everJoined = true;
       sessionStorage.setItem(`token:${msg.room}`, msg.token);
+      this.ping(); // 不等下一秒，进房就有数值
     }
     this.events.message(msg);
   }

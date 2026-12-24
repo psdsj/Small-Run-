@@ -77,7 +77,8 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 #roster i { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px #0004; }
 #debug { left: 16px; bottom: 60px; font: 13px/1.5 ui-monospace, Consolas, monospace; }
 #mic, #offline { position: absolute; padding: 8px; background: #f4efe6e6; border-radius: 12px; line-height: 0; }
-#mic { right: 16px; bottom: 16px; }
+#mic { right: 16px; bottom: 52px; }
+#stats { position: absolute; right: 16px; bottom: 16px; padding: 3px 12px; background: #f4efe6e6; border-radius: 12px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: pre; }
 #mic svg { width: 32px; height: 32px; }
 #mic svg, #offline svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #mic rect, #offline circle { fill: currentColor; }

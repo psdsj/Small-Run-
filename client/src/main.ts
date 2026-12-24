@@ -357,12 +357,24 @@ function placeCamera(v: View, dt: number) {
   camera.position.copy(eye).addScaledVector(look, -cameraDistance);
 }
 
+// 右下角的帧率、丢包率、延迟
+let frames = 0, statsAt = performance.now();
+function showStats(now: number) {
+  frames++;
+  if (now - statsAt < 1000) return;
+  const { loss } = voice, latency = net?.latency ?? null;
+  $('stats').textContent = `帧率 ${Math.round(frames * 1000 / (now - statsAt))}   丢包 ${loss === null ? '—' : `${(loss * 100).toFixed(1)}%`}   延迟 ${latency === null ? '—' : `${Math.round(latency)} ms`}`;
+  frames = 0; statsAt = now;
+  void voice.sampleLoss();
+}
+
 let last = performance.now(), idle = 0, debugAt = 0;
 renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实际执行的时刻有早有晚，会让动作抖动
   const dt = Math.max(0, Math.min(0.25, (now - last) / 1000));
   last = now;
   fps += (1 / Math.max(dt, 0.001) - fps) * 0.05;
   watchFrames(dt);
+  showStats(now);
   input.poll(dt);
   if (session) session.update(dt, () => input.sample(), input);
   const me = session?.views.get(session.id);

@@ -35,6 +35,10 @@ await run(async () => {
   assert.ok(Math.min(...heard) > 0.1);
   assert.equal(await mic(A), 'on');
 
+  // 右下角的帧率、丢包率、延迟都有数值
+  await A.waitForFunction(`/^帧率 \\d+ +丢包 [\\d.]+% +延迟 \\d+ ms$/.test(document.getElementById('stats').textContent)`, { timeout: 5000 });
+  console.log(await A.$eval('#stats', (e) => e.textContent));
+
   // 静音后对方听不到，恢复后又能听到
   await A.keyboard.press('v'); await sleep(300); // 等路上的最后一点声音到达
   await B.waitForFunction(`__game.voice.level(${a}) < 0.03`, { timeout: 3000 }); // 音量表逐帧回落，帧率低时要等久一点

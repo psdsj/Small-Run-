@@ -7,6 +7,8 @@ export const nature = {
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() },
   zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() },
   night: { value: 0 },
+  /** 光强相对默认值的倍数；水面自己算明暗，靠它跟上 */
+  brightness: { value: 1 },
 };
 
 export const NOISE = /* glsl */`
@@ -27,13 +29,13 @@ vec3 grassTint(vec2 p) {
 
 /** 天空的颜色：天空球、水面反射和远处的雾共用 */
 export const SKY = /* glsl */`
-uniform vec3 sunDir, sunColor, zenith, horizon; uniform float night, time;
+uniform vec3 sunDir, sunColor, zenith, horizon; uniform float night, brightness, time;
 vec3 sunGlow(float s) { return sunColor * (0.10 * pow(s, 5.0) + 0.18 * pow(s, 40.0)) * (1.0 - 0.8 * night); }
 vec3 skyBase(vec3 d) {
   float h = max(d.y, 0.0);
   return mix(horizon, zenith, 1.0 - exp(-h * 3.2)) + sunGlow(max(dot(d, sunDir), 0.0));
 }`;
-export const skyUniforms = () => ({ sunDir: nature.sunDir, sunColor: nature.sunColor, zenith: nature.zenith, horizon: nature.horizon, night: nature.night, time: nature.time });
+export const skyUniforms = () => ({ sunDir: nature.sunDir, sunColor: nature.sunColor, zenith: nature.zenith, horizon: nature.horizon, night: nature.night, brightness: nature.brightness, time: nature.time });
 
 /** 空气：远处的东西先发蓝，再融进地平线；朝着太阳的方向更亮。低处比高处浓。 */
 export const HAZE = /* glsl */`

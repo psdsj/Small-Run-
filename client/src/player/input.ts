@@ -56,7 +56,7 @@ export class Input {
     });
     window.addEventListener('blur', () => this.release());
     window.addEventListener('keydown', (e) => {
-      if (!this.active || this.typing || (DEV_TOOLS && (e.code === 'F3' || e.code === 'F4')) || e.code === 'Escape') return;
+      if (!this.active || this.typing || (DEV_TOOLS && /^F[234]$/.test(e.code)) || e.code === 'Escape') return;
       e.preventDefault();
       if (e.repeat) return;
       this.press(e.code);

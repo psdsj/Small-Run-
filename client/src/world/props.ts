@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { propSpawns } from '../../../shared/world/map.ts';
 import type { PropKind } from '../../../shared/world/props.ts';
 import type { PropView } from '../net/session.ts';
+import { lighting } from './lighting.ts';
 
 /** 双手捧着小件时，手心离中线多远，按下面画的外形宽度定；球按半径算，不在这里 */
 export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.105, kettle: 0.16, ice: 0.145, cloth: 0.13 };
@@ -101,7 +102,7 @@ export class Props {
         s.material.opacity = 0.4 * Math.sin(t * Math.PI);
       });
       if (glow) glow.emissiveIntensity = v.on ? 1.6 : 0;
-      if (lamp) { lamp.intensity = v.on ? 7 : 0; lamp.shadow.autoUpdate = v.on; }
+      if (lamp) { lamp.intensity = v.on ? lighting.torch : 0; lamp.shadow.autoUpdate = v.on; }
       if (v.kind !== 'ball') root.rotation.set(v.holder && (v.kind === 'torch' || v.kind === 'radio') ? v.pitch : 0, v.yaw, 0, 'YXZ');
       else if (item.last && !v.holder) {
         const dx = v.x - item.last.x, dz = v.z - item.last.z, d = Math.hypot(dx, dz);

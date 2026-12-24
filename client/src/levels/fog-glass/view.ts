@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { FILM_H, FILM_W, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../../../shared/levels/fog-glass/pane.ts';
 import { DEV_TOOLS } from '../../../../shared/flags.ts';
 import type { LevelContext, LevelView } from '../level.ts';
-import { tuning, TuningPanel } from './tuning.ts';
+import { createTuningPanel, tuning } from './tuning.ts';
+import { lighting } from '../../world/lighting.ts';
 import { GLASS, ROOF, ROOMS } from '../../../../shared/levels/fog-glass/layout.ts';
 import type { LevelServerMsg } from '../../../../shared/protocol.ts';
 
@@ -42,10 +43,11 @@ export class FogGlassView implements LevelView {
   private goal = new Float32Array(FILM_W * FILM_H); // 服务器最近一次的雾；画面平滑地追上它
   private film: THREE.DataTexture; private ink: THREE.DataTexture;
   private material: THREE.ShaderMaterial;
-  private panel: TuningPanel | null;
+  private panel: ReturnType<typeof createTuningPanel> | null;
+  private lamps: THREE.PointLight[] = [];
 
   constructor({ scene, send, tuning: root }: LevelContext) {
-    this.panel = DEV_TOOLS && root ? new TuningPanel(root, (key, value) => send({ t: 'tune', key, value })) : null;
+    this.panel = DEV_TOOLS && root ? createTuningPanel(root, (key, value) => send({ t: 'tune', key, value })) : null;
     const texture = (w: number, h: number) => {
       const t = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat);
       t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
@@ -63,10 +65,10 @@ export class FogGlassView implements LevelView {
     scene.add(mesh);
     // 每间顶上一盏常亮的灯，夜里也能写字
     for (const { side } of ROOMS) {
-      const lamp = new THREE.PointLight('#fff0d8', 5, 6, 1.2), shade = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), new THREE.MeshBasicMaterial({ color: '#fff6e2' }));
+      const lamp = new THREE.PointLight('#fff0d8', lighting.roomLamp, 6, 1.2), shade = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), new THREE.MeshBasicMaterial({ color: '#fff6e2' }));
       lamp.position.set(side * 2.4, ROOF - 0.4, GLASS.z);
       shade.position.set(side * 2.4, ROOF - 0.03, GLASS.z);
-      scene.add(lamp, shade);
+      scene.add(lamp, shade); this.lamps.push(lamp);
     }
   }
 
@@ -85,6 +87,7 @@ export class FogGlassView implements LevelView {
     this.film.needsUpdate = true;
     this.material.uniforms.light.value = 1 - 0.35 * night;
     this.material.uniforms.opacity.value = tuning.fogOpacity;
+    for (const lamp of this.lamps) lamp.intensity = lighting.roomLamp;
     if (DEV_TOOLS) this.panel?.show(this.status);
   }
 

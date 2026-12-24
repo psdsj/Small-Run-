@@ -19,7 +19,7 @@ test('打包出的网页只在开关打开时含有测试功能', async () => {
   const { output } = Array.isArray(result) ? result[0] : result as Extract<typeof result, { output: unknown }>;
   const text = output.map((f) => (f.type === 'chunk' ? f.code : /\.html$/.test(f.fileName) ? String(f.source) : '')).join('\n');
   assert.ok(text.includes('复制邀请链接'), '没取到网页内容');
-  for (const word of ['放入模拟玩家', '放入 / 移走模拟玩家', '第一关参数', '复制当前值', '未确认指令', '"lag"|`lag`']) {
+  for (const word of ['放入模拟玩家', '放入 / 移走模拟玩家', '第一关参数', '光强 · F2', '复制当前值', '未确认指令', '"lag"|`lag`']) {
     assert.equal(new RegExp(word).test(text), DEV_TOOLS, word);
   }
   assert.ok(!text.includes('__game'), '__game 只应在 npm run dev 时存在');

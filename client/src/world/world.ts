@@ -5,6 +5,7 @@ import { environmentAt } from '../../../shared/world/terrain.ts';
 import { FOG, Scenery } from '../env/index.ts';
 import { loadSurfaces, nature, warmUp } from '../env/shared.ts';
 import { createSky } from '../env/sky.ts';
+import { LIGHTING, lighting } from './lighting.ts';
 
 const flat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
@@ -103,16 +104,22 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
     const glow = Math.max(smooth(NIGHT_FROM - 0.12, NIGHT_FROM - 0.04, t) * (1 - smooth(NIGHT_FROM - 0.02, NIGHT_FROM + 0.04, t)), t < 0.06 ? 1 - t / 0.06 : 0, smooth(0.95, 1, t));
     nature.zenith.value.copy(day.zenith).lerp(dark.zenith, night).lerp(dusk.zenith, glow * 0.8);
     nature.horizon.value.copy(day.horizon).lerp(dark.horizon, night).lerp(dusk.horizon, glow * 0.8);
-    fog.color.copy(nature.horizon.value);
     sun.color.copy(day.sun).lerp(dark.sun, night).lerp(dusk.sun, glow);
-    sun.intensity = 5.4 - 4.1 * night;
+    const mix = (a: number, b: number) => a + (b - a) * night;
+    sun.intensity = mix(lighting.daySun, lighting.moon);
     ambient.color.copy(nature.zenith.value).lerp(nature.horizon.value, 0.8).lerp(moonlit, night);
     ambient.groundColor.set('#7d7758').lerp(moonlit, night * 0.85);
-    ambient.intensity = 3.3 - 1.6 * night + 1.1 * glow * (1 - night);
+    ambient.intensity = mix(lighting.dayAmbient + lighting.duskAmbient * glow, lighting.nightAmbient);
+    const dim = mix(1, lighting.nightSky); // 环境光的颜色取自天空，算完再调天空的亮度
+    nature.zenith.value.multiplyScalar(dim); nature.horizon.value.multiplyScalar(dim);
+    fog.color.copy(nature.horizon.value);
+    // 草木透光、云和水面不受灯光对象影响，按同样的比例变
+    const usualSun = mix(LIGHTING.daySun, LIGHTING.moon), usualAmbient = mix(LIGHTING.dayAmbient + LIGHTING.duskAmbient * glow, LIGHTING.nightAmbient);
+    nature.brightness.value = (sun.intensity + ambient.intensity) / (usualSun + usualAmbient);
     const a = (t / NIGHT_FROM) * Math.PI; // 太阳白天自东向西；夜里月亮停在高处
     if (night > 0.5) light.set(-14, 42, 20); else light.set(Math.cos(a) * 36, 10 + 30 * Math.sin(a), 18);
     light.normalize();
-    nature.sunDir.value.copy(light); nature.sunColor.value.copy(sun.color).multiplyScalar(1 - 0.75 * night);
+    nature.sunDir.value.copy(light); nature.sunColor.value.copy(sun.color).multiplyScalar((1 - 0.75 * night) * sun.intensity / usualSun);
     nature.night.value = night; nature.time.value = performance.now() / 1000 % 3600;
     return night;
   };

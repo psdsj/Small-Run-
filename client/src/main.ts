@@ -19,11 +19,12 @@ import { Session, type View } from './net/session.ts';
 import { type MicState, Voice } from './net/voice.ts';
 import { createPost } from './env/post.ts';
 import { createWorld } from './world/world.ts';
+import { createLightPanel } from './world/light-tuning.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
-const dev = DEV_TOOLS ? createDevTools() : null;
+const dev = DEV_TOOLS ? createDevTools() : null, viewTime = DEV_TOOLS ? createLightPanel(dev!.lights) : null;
 
 // ---------- 渲染 ----------
 // 画布不要透明通道：枝叶边缘的半透明像素否则会透出网页底色。抗锯齿在 post 自己的画布里做
@@ -183,7 +184,7 @@ function toLobby(error = '') {
   settings.close();
   setView(false, false);
   $('hud').hidden = $('pause').hidden = true;
-  if (DEV_TOOLS) dev!.tuning.hidden = true;
+  if (DEV_TOOLS) dev!.tuning.hidden = dev!.lights.hidden = true;
   $('lobby').hidden = false;
   $('error').textContent = error;
   setBusy(false);
@@ -208,10 +209,11 @@ $('copy').onclick = async () => {
   setTimeout(() => { $('copy').textContent = '复制邀请链接'; }, 1500);
 };
 if (DEV_TOOLS) addEventListener('keydown', (e) => {
-  if (e.code !== 'F4' || e.altKey || !session || !tunable) return;
+  if (!/^F[24]$/.test(e.code) || e.altKey || !session || (e.code === 'F4' && !tunable)) return;
   e.preventDefault();
-  dev!.tuning.hidden = !dev!.tuning.hidden;
-  if (!dev!.tuning.hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
+  const [panel, other] = e.code === 'F4' ? [dev!.tuning, dev!.lights] : [dev!.lights, dev!.tuning];
+  panel.hidden = !panel.hidden; other.hidden = true; // 两个面板在同一个位置
+  if (!panel.hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
 });
 if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); dev!.debug.hidden = !dev!.debug.hidden; } });
 
@@ -382,7 +384,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
   const me = session?.views.get(session.id);
   if (session && me) {
     noticePlace(me.x);
-    const night = setTime(session.day);
+    const night = setTime(DEV_TOOLS ? viewTime!(session.day) : session.day);
     syncAvatars(session.views, dt, night);
     for (const l of levels) l.update(dt, night);
     turnstiles.update(session.views.values(), dt);

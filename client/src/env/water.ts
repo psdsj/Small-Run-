@@ -43,7 +43,7 @@ void main() {
   vec3 seen = skyBase(r);
   if (mirror > 0.5) { vec2 uv = vMirror.xy / vMirror.w + n * vec2(0.12, 0.2) * calm; seen = texture2D(tDiffuse, clamp(uv, 0.002, 0.998)).rgb; }
   vec2 roof = texture2D(shadeFar, p / shadeArea.y + 0.5).rg; float sunny = smoothstep(-1.0, 1.0, 0.5 - roof.x); // 在不在山影里
-  float light = mix(1.0, 0.10, night) * (0.3 + 0.7 * smoothstep(-0.05, 0.4, sunDir.y) * mix(0.3, 1.0, sunny));
+  float light = brightness * mix(1.0, 0.10, night) * (0.3 + 0.7 * smoothstep(-0.05, 0.4, sunDir.y) * mix(0.3, 1.0, sunny));
   float murk = 1.0 - exp(-max(depth, 0.0) * 1.15);
   vec3 body = mix(shallow, deep, smoothstep(0.2, 3.0, depth)) * light;
   vec3 c = mix(body, seen, fresnel);

@@ -65,29 +65,16 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 ## 改完之后
 
-**只测本次改动涉及的部分，不跑全部测试**；提交推送前也一样。先用 `git diff --stat` 看改了哪些文件，再按下表选，跨几行就合起来：
+`dev` 和 `main` 用同一套测试策略，与 `scripts/release.mjs` 发布时跑的一致：
 
 | 改了什么 | 跑什么 |
 |---|---|
-| 任何代码 | `npx tsc`（几秒） |
+| 任何代码 | `npx tsc` 和 `npm test`（`test/*.test.ts`，不需要浏览器） |
 | 只有文档、注释 | 不用跑 |
-| `client/src/env/`、`client/src/world/world.ts`、`client/assets/` | `node test/browser-scenery.ts`，只影响一个环境时加上它的名字 |
-| `client/src/world/props.ts` | `browser-carry.ts`；手电、对讲机用 `browser-voice.ts` |
-| `client/src/player/` 人物外形和动作 | `poses.test.ts`、`browser-body.ts` |
-| 按键、设置 | `bindings.test.ts`、`browser-settings.ts`、`browser-shortcuts.ts` |
-| `shared/player/` 移动、抓取 | `sim.test.ts`、`interact.test.ts`、`browser-carry.ts` |
-| `shared/world/` 地形和分布 | `environments.test.ts`、`sim.test.ts`、`browser-scenery.ts` |
-| 关卡 | `glass.test.ts`、`browser-glass.ts` |
-| 联机：`server/`、`client/src/net/`、`shared/protocol.ts` | `server.test.ts`、`smooth.test.ts`、`browser.ts` |
-| 语音 | `browser-voice.ts` |
-| 模拟玩家、测试功能 | `bots.test.ts`、`dev.test.ts`、`flags.test.ts`、`browser-bots.ts` |
-| 启动器 `scripts/` | `menu.test.ts`、`browser-menu.ts` |
 
-- 单个测试这样跑：`node --test test/sim.test.ts`、`node test/browser-carry.ts`。改了画面要看 `test/shots` 里对应的截图。
-- `client/src/main.ts` 什么都经过，按改动的那一段属于哪个功能来选。
-- 测过之后没再改代码，提交时不重跑；又改了，只重跑受影响的。
-- 选中的测试失败，先确认是不是本次改动引起的；不是就告诉用户，不要顺带去修。
-- 全部测试（`npm test` 加 `npm run test:browser`）只在用户要求时跑。发布到 `main` 时脚本会自己跑 `npm test`。
+- 浏览器测试（`test/browser*.ts`、`npm run test:browser`）只在用户要求时跑。改了画面或操作，汇报时说明没有在浏览器里验证。
+- 测过之后没再改代码，提交时不重跑。
+- 测试失败，先确认是不是本次改动引起的；不是就告诉用户，不要顺带去修。
 - 汇报时写明跑了哪些、没跑哪些。
 
 其他：

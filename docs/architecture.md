@@ -62,7 +62,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`Environment.id` 加上新名字。菜单按钮会自动出现。
 2. `shared/world/nature.ts`：树石分布。目前按“是不是河谷”区分，加第四个环境时需要改这里。
-3. `client/src/env/`：`FOG` 加上雾的浓度；地面材质和草木在 `ground.ts`、`plants.ts`。
+3. `client/src/env/`：`FOG` 加上雾的浓度；地面材质在 `ground.ts`，树、草、岩石在 `trees.ts`、`grass.ts`、`rocks.ts`。新的自然材质用 `shared.ts` 的 `natural()` 创建，才会有远处的山影、云影和空气感。
 
 ## 分支
 

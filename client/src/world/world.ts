@@ -3,7 +3,7 @@ import { NIGHT_FROM } from '../../../shared/world/day.ts';
 import { solids } from '../../../shared/world/map.ts';
 import { environmentAt } from '../../../shared/world/terrain.ts';
 import { FOG, Scenery } from '../env/index.ts';
-import { nature } from '../env/shared.ts';
+import { loadSurfaces, nature, warmUp } from '../env/shared.ts';
 import { createSky } from '../env/sky.ts';
 
 const flat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color, flatShading: true });
@@ -16,15 +16,16 @@ function instances(geo: THREE.BufferGeometry, color: string, matrices: THREE.Mat
   return mesh;
 }
 
-const SHADOW_REACH = 55, SHADOW_SIZE = [1024, 2048, 4096];
+/** 阴影范围的一半（米）；光源放得很远，山才能遮住山脚下的人 */
+const SHADOW_REACH = 64, SHADOW_SIZE = [1024, 2048, 4096], SUN_AWAY = 900;
 
 export function createWorld(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene(), fog = scene.fog = new THREE.FogExp2('#ffffff', FOG.island), sky = createSky();
   const ambient = new THREE.HemisphereLight('#dff3ff', '#b9a77c', 1);
   const sun = new THREE.DirectionalLight('#fff1d6', 1);
   sun.castShadow = true;
-  Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: 260 });
-  sun.shadow.normalBias = 0.05; sun.shadow.bias = -0.0003;
+  Object.assign(sun.shadow.camera, { left: -SHADOW_REACH, right: SHADOW_REACH, top: SHADOW_REACH, bottom: -SHADOW_REACH, near: 1, far: SUN_AWAY + 250 });
+  sun.shadow.normalBias = 0.07; sun.shadow.bias = -0.00007;
   scene.add(ambient, sun, sun.target, sky);
 
   // 人造物：保持极简的几何体与纯色，只在小岛上
@@ -56,11 +57,12 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
 
   // ---------- 环境：第一次走进去时生成，之后只切换显示 ----------
   const built = new Map<string, Scenery>();
+  let ready = false; // 着色器编译好之前什么都不画；各个环境用的着色器相同，只需要等一次
   let current: Scenery | null = null, quality = 2;
-  function enter(x: number) {
+  function enter(x: number, camera: THREE.Camera) {
     const e = environmentAt(x);
     let next = built.get(e.id);
-    if (!next) { built.set(e.id, next = new Scenery(e, renderer)); next.setQuality(quality); scene.add(next.group); }
+    if (!next) { built.set(e.id, next = new Scenery(e, renderer)); next.setQuality(quality); scene.add(next.group); if (built.size === 1) void warmUp(renderer, scene, camera, scene).then(() => { ready = true; }); }
     if (next === current) return;
     if (current) current.group.visible = false;
     current = next; next.group.visible = true;
@@ -70,23 +72,26 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
   function setQuality(level: number) {
     quality = level;
     for (const s of built.values()) s.setQuality(level);
+    loadSurfaces(renderer, level > 1);
     sun.shadow.mapSize.setScalar(SHADOW_SIZE[level]);
     sun.shadow.map?.dispose(); sun.shadow.map = null;
   }
   setQuality(quality);
 
-  const light = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(), over = new THREE.Vector3(), focus = new THREE.Vector3();
-  /** 阴影范围跟随玩家；按阴影贴图的像素对齐，移动时边缘才不闪。 */
+  const light = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(), over = new THREE.Vector3(), focus = new THREE.Vector3(), ahead = new THREE.Vector3();
+  /** 阴影范围跟随玩家，往镜头前方偏一些；按阴影贴图的像素对齐，移动时边缘才不闪。 */
   const follow = (v: { x: number; y: number; z: number }, camera: THREE.Camera) => {
-    enter(v.x);
-    current!.follow(camera.position.x, camera.position.z);
+    enter(v.x, camera);
+    current!.follow(camera, light);
     sky.position.copy(camera.position);
+    camera.getWorldDirection(ahead).setY(0).multiplyScalar(SHADOW_REACH * 0.5);
+    const x = v.x + ahead.x, z = v.z + ahead.z;
     const texel = SHADOW_REACH * 2 / sun.shadow.mapSize.x;
     right.crossVectors(up, light).normalize(); over.crossVectors(light, right);
-    const a = Math.round((v.x * right.x + v.z * right.z) / texel) * texel, b = Math.round((v.x * over.x + v.y * over.y + v.z * over.z) / texel) * texel;
-    focus.set(0, 0, 0).addScaledVector(right, a).addScaledVector(over, b).addScaledVector(light, v.x * light.x + v.y * light.y + v.z * light.z);
+    const a = Math.round((x * right.x + z * right.z) / texel) * texel, b = Math.round((x * over.x + v.y * over.y + z * over.z) / texel) * texel;
+    focus.set(0, 0, 0).addScaledVector(right, a).addScaledVector(over, b).addScaledVector(light, x * light.x + v.y * light.y + z * light.z);
     sun.target.position.copy(focus);
-    sun.position.copy(focus).addScaledVector(light, 130);
+    sun.position.copy(focus).addScaledVector(light, SUN_AWAY);
   };
 
   const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -100,10 +105,10 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
     nature.horizon.value.copy(day.horizon).lerp(dark.horizon, night).lerp(dusk.horizon, glow * 0.8);
     fog.color.copy(nature.horizon.value);
     sun.color.copy(day.sun).lerp(dark.sun, night).lerp(dusk.sun, glow);
-    sun.intensity = 3.6 - 2.9 * night;
-    ambient.color.copy(nature.zenith.value).lerp(nature.horizon.value, 0.85).lerp(moonlit, night);
+    sun.intensity = 5.4 - 4.1 * night;
+    ambient.color.copy(nature.zenith.value).lerp(nature.horizon.value, 0.8).lerp(moonlit, night);
     ambient.groundColor.set('#7d7758').lerp(moonlit, night * 0.85);
-    ambient.intensity = 2.7 - 1.9 * night;
+    ambient.intensity = 3.3 - 1.6 * night + 1.1 * glow * (1 - night);
     const a = (t / NIGHT_FROM) * Math.PI; // 太阳白天自东向西；夜里月亮停在高处
     if (night > 0.5) light.set(-14, 42, 20); else light.set(Math.cos(a) * 36, 10 + 30 * Math.sin(a), 18);
     light.normalize();
@@ -111,5 +116,5 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
     nature.night.value = night; nature.time.value = performance.now() / 1000 % 3600;
     return night;
   };
-  return { scene, follow, setTime, setQuality };
+  return { scene, follow, setTime, setQuality, get ready() { return ready; } };
 }

@@ -35,6 +35,9 @@ await run(async () => {
 
   // 高延迟下的预测：手感即时且修正几乎为零
   await B.bringToFront();
+  // 三个页面同时加载时画面会停顿，指令断流后修正必然变大；等连续 1 秒没有长帧再测
+  await B.evaluate(`new Promise((ok, no) => { const t0 = performance.now(); let l = t0, since = t0; (function f() { const n = performance.now(); if (n - l > 100) since = n; l = n;
+    if (n - since > 1000) ok(); else if (n - t0 > 15000) no(new Error('加载后画面一直不稳定')); else requestAnimationFrame(f); })(); })`);
   await B.evaluate('__game.session.maxCorrection = 0');
   await walkTo(B, 6, 12);
   await B.keyboard.down('Shift'); await B.keyboard.down('Space'); await walkTo(B, 2, 11); await B.keyboard.up('Space'); await B.keyboard.up('Shift');

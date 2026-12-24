@@ -70,11 +70,11 @@ export class Props {
         part(root, new THREE.CylinderGeometry(0.045, 0.045, 0.26, 12).rotateX(Math.PI / 2), main, 0, 0, 0.06);
         part(root, new THREE.CylinderGeometry(0.05, 0.085, 0.1, 16).rotateX(Math.PI / 2), dark, 0, 0, -0.12);
         part(root, new THREE.CircleGeometry(0.075, 16).rotateY(Math.PI), glow, 0, 0, -0.172);
-        // [原版] 光锥 70°、中心亮斑 7°、射程 100m。灯始终在场景里，只改亮度，避免开关时重新编译材质而卡顿
+        // [原版] 光锥 70°、中心亮斑 7°、射程 100m。灯始终在场景里，只改亮度：灯的数量一变，所有材质都要重新编译，会卡住几秒
         const lamp = new THREE.SpotLight('#fff4dc', 0, 100, 35 * Math.PI / 180, 0.9, 0.5);
         lamp.position.z = -0.2; lamp.target.position.z = -2;
         lamp.castShadow = true; lamp.shadow.mapSize.set(512, 512); lamp.shadow.camera.near = 0.3; lamp.shadow.bias = -0.002;
-        root.add(lamp, lamp.target);
+        root.add(lamp, lamp.target); root.position.y = -1000; lamp.shadow.autoUpdate = false; this.scene.add(root);
         return { root, last: null, glow, lamp };
       }
       part(root, new THREE.BoxGeometry(0.13, 0.22, 0.07), main);
@@ -89,7 +89,7 @@ export class Props {
   update(views: Map<number, PropView>) {
     this.items.forEach((item, i) => {
       const v = views.get(i + 1), { root, lamp, glow } = item;
-      if (!v) { root.removeFromParent(); item.last = null; for (const s of item.puffs ?? []) s.visible = false; return; }
+      if (!v) { if (lamp) { root.position.y = -1000; lamp.intensity = 0; lamp.shadow.autoUpdate = false; } else root.removeFromParent(); item.last = null; for (const s of item.puffs ?? []) s.visible = false; return; }
       if (!root.parent) this.scene.add(root);
       root.position.set(v.x, v.y, v.z);
       item.puffs?.forEach((s, n) => {

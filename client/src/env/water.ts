@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { WATER, type Environment } from '../../../shared/world/terrain.ts';
 import type { Ground } from './ground.ts';
-import { NOISE, SKY, skyUniforms } from './shared.ts';
+import { HAZE, NOISE, shade, SKY, skyUniforms } from './shared.ts';
 
 const vertexShader = /* glsl */`
 uniform mat4 textureMatrix; varying vec4 vMirror; varying vec3 vWorld; varying vec2 vLocal;
@@ -19,7 +19,8 @@ uniform sampler2D tDiffuse; uniform vec3 color; // Reflector 固定要有这两�
 uniform highp sampler2D heights; uniform vec4 area; // 格数、格长、半边长、是否有远景
 uniform float mirror, stream, wave, fogDensity; uniform vec3 deep, shallow;
 varying vec4 vMirror; varying vec3 vWorld; varying vec2 vLocal;
-${SKY} ${NOISE}
+uniform sampler2D shadeFar; uniform vec2 shadeArea;
+${SKY} ${HAZE} ${NOISE}
 float bed(vec2 p) {
   vec2 g = clamp((p + area.z) / area.y, vec2(0), vec2(area.x - 1.01)); ivec2 i = ivec2(floor(g)); vec2 f = fract(g);
   float a = texelFetch(heights, i, 0).r, b = texelFetch(heights, i + ivec2(1, 0), 0).r, c = texelFetch(heights, i + ivec2(0, 1), 0).r, d = texelFetch(heights, i + ivec2(1, 1), 0).r;
@@ -41,19 +42,19 @@ void main() {
   vec3 r = reflect(look, up); r.y = abs(r.y);
   vec3 seen = skyBase(r);
   if (mirror > 0.5) { vec2 uv = vMirror.xy / vMirror.w + n * vec2(0.12, 0.2) * calm; seen = texture2D(tDiffuse, clamp(uv, 0.002, 0.998)).rgb; }
-  float light = mix(1.0, 0.10, night) * (0.35 + 0.65 * smoothstep(-0.05, 0.4, sunDir.y));
+  vec2 roof = texture2D(shadeFar, p / shadeArea.y + 0.5).rg; float sunny = smoothstep(-1.0, 1.0, 0.5 - roof.x); // 在不在山影里
+  float light = mix(1.0, 0.10, night) * (0.3 + 0.7 * smoothstep(-0.05, 0.4, sunDir.y) * mix(0.3, 1.0, sunny));
   float murk = 1.0 - exp(-max(depth, 0.0) * 1.15);
   vec3 body = mix(shallow, deep, smoothstep(0.2, 3.0, depth)) * light;
   vec3 c = mix(body, seen, fresnel);
-  c += sunColor * pow(max(dot(reflect(look, up), sunDir), 0.0), 380.0) * 2.2 * (1.0 - 0.7 * night);
+  c += sunColor * pow(max(dot(reflect(look, up), sunDir), 0.0), 420.0) * 6.0 * sunny * (1.0 - 0.7 * night);
   // 岸边与浅滩上的白沫
   float lace = vnoise(p * vec2(3.2, 1.7) + flow * 1.7 + n) * vnoise(p * 7.0 + flow * 4.0);
   float foam = smoothstep(0.24, 0.02, depth + (lace - 0.25) * 0.35) * 0.5 + quick * smoothstep(0.42, 0.62, lace) * 0.75;
   if (stream == 0.0) foam *= 0.5 + 0.5 * sin(time * 0.8 + depth * 14.0);
   c = mix(c, vec3(0.85, 0.9, 0.92) * light, clamp(foam, 0.0, 1.0) * calm);
   float alpha = clamp(max(murk * 0.94, max(fresnel, foam * calm)), 0.0, 1.0) * smoothstep(-0.02, 0.05, depth);
-  float haze = 1.0 - exp(-dist * dist * fogDensity * fogDensity);
-  gl_FragColor = vec4(mix(c, horizon, haze), max(alpha, haze));
+  gl_FragColor = vec4(hazed(c, look * dist, 0.0, fogDensity), max(alpha, smoothstep(300.0, 900.0, dist)));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -67,9 +68,9 @@ export function createWater(e: Environment, ground: Ground, fogDensity: number, 
     name: 'NatureWater', vertexShader, fragmentShader,
     uniforms: { tDiffuse: { value: null }, color: { value: null }, textureMatrix: { value: null }, heights: { value: null }, area: { value: null }, mirror: { value: 1 }, stream: { value: 0 }, wave: { value: 1 }, fogDensity: { value: 0 }, deep: { value: null }, shallow: { value: null } },
   };
-  const mesh = new Reflector(new THREE.PlaneGeometry(size, size), { shader, textureWidth: 1024, textureHeight: 576, clipBias: 0.003, multisample: 0 });
+  const mesh = new Reflector(new THREE.PlaneGeometry(size, size), { shader, textureWidth: 896, textureHeight: 504, clipBias: 0.003, multisample: 0 });
   const material = mesh.material as THREE.ShaderMaterial, u = material.uniforms;
-  Object.assign(u, skyUniforms());
+  Object.assign(u, skyUniforms(), { shadeFar: shade.shadeFar, shadeArea: shade.shadeArea });
   u.heights.value = ground.heights;
   u.area.value = new THREE.Vector4(grid.n, grid.cell, grid.half, ground.far ? 1 : 0);
   u.stream.value = e.id === 'valley' ? -0.9 : 0; u.wave.value = { island: 0.3, mountain: 0.09, valley: 0.2 }[e.id];

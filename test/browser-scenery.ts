@@ -46,7 +46,7 @@ await run(async () => {
       const y = Math.max(0, terrainHeight(e.x + x, z)) + up;
       const url = await page.evaluate(`(() => {
         const g = __game, cam = g.camera.clone(); cam.position.set(${e.x + x}, ${y}, ${z}); cam.rotation.set(${pitch}, ${yaw}, 0, 'YXZ'); cam.updateMatrixWorld();
-        g.setTime(${time}); g.follow({ x: ${e.x + x}, y: ${y}, z: ${z} }, cam); g.renderer.render(g.scene, cam);
+        g.setTime(${time}); g.follow({ x: ${e.x + x}, y: ${y}, z: ${z} }, cam); g.draw(g.scene, cam);
         return g.renderer.domElement.toDataURL('image/jpeg', 0.92);
       })()`) as string;
       writeFileSync(`test/shots/env-${e.id}-${name}.jpg`, Buffer.from(url.split(',')[1], 'base64'));

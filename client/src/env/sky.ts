@@ -1,28 +1,36 @@
 import * as THREE from 'three';
-import { NOISE, SKY, skyUniforms } from './shared.ts';
+import { CLOUDS, clouds, NOISE, SKY, skyUniforms } from './shared.ts';
 
-/** 天空球：地平线渐变、太阳、缓慢移动的云、夜里的星星。始终以镜头为中心。 */
+/** 天空球：地平线渐变、太阳、受光的云、夜里的星星。始终以镜头为中心。 */
 export function createSky() {
   const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: skyUniforms(),
+    side: THREE.BackSide, depthWrite: false, uniforms: { ...skyUniforms(), clouds },
     vertexShader: 'varying vec3 dir; void main() { dir = position; vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 dir; ${SKY} ${NOISE}
+    fragmentShader: `varying vec3 dir; ${SKY} ${NOISE} ${CLOUDS}
+/* 云的厚度。边缘用细一级的噪声侵蚀出絮状 */
+float cloud(vec2 p, float lod) {
+  vec2 q = p + time * vec2(7.0, 3.0);
+  float n = cloudAt(p) + (textureLod(clouds, q / 1150.0 + 0.4, lod).g - 0.5) * 0.10 + (textureLod(clouds, q.yx / 370.0, lod).g - 0.5) * 0.06 + (textureLod(clouds, q / 110.0, lod).g - 0.5) * 0.025;
+  return max(n, 0.0);
+}
 void main() {
   vec3 d = normalize(dir), c = skyBase(d);
   float s = dot(d, sunDir);
   if (d.y > 0.0) {
-    vec2 g = d.xz / (d.y + 0.12);
-    vec2 cell = floor(g * 90.0); float star = hash1(cell);
-    c += night * step(0.9965, star) * smoothstep(0.5, 0.1, length(fract(g * 90.0) - 0.5)) * smoothstep(0.02, 0.3, d.y) * (0.5 + 0.5 * sin(time * 2.0 + star * 900.0)) * vec3(0.9, 0.95, 1.0);
-    c += sunColor * smoothstep(0.99965, 0.9998, s) * mix(9.0, 1.4, night);
-    // 云：同一片噪声朝太阳方向再采一次，得到受光面和背光面
-    vec2 p = g * 1.15 + time * vec2(0.004, 0.0016);
-    vec2 warp = vec2(vnoise(p * 1.7), vnoise(p * 1.7 + 5.0)) * 0.55;
-    float a = fbm(p + warp), b = fbm(p + warp + sunDir.xz * 0.13);
-    float cover = smoothstep(0.47, 0.72, a) * smoothstep(0.015, 0.22, d.y);
-    float lit = clamp(0.62 + (a - b) * 3.2, 0.0, 1.0) * mix(1.0, 0.72, smoothstep(0.55, 0.85, a));
-    vec3 shade = mix(horizon, zenith, 0.35) * 0.78, bright = sunColor * 0.42 + horizon * 0.38;
-    c = mix(c, mix(shade, bright, lit) + sunColor * pow(max(s, 0.0), 24.0) * 0.3 * (1.0 - cover), cover * 0.9);
+    vec2 g = d.xz / (d.y + 0.12) * 90.0; float star = hash1(floor(g));
+    c += night * step(0.9965, star) * smoothstep(0.5, 0.1, length(fract(g) - 0.5)) * smoothstep(0.02, 0.3, d.y) * (0.5 + 0.5 * sin(time * 2.0 + star * 900.0)) * vec3(0.9, 0.95, 1.0);
+    c += sunColor * smoothstep(0.99965, 0.9998, s) * mix(14.0, 1.4, night);
+  }
+  if (d.y > 0.02) {
+    float t = CLOUD_BASE / d.y, lod = clamp(log2(t / 1400.0), 0.0, 5.0); vec2 p = d.xz * t, toSun = sunDir.xz / max(sunDir.y, 0.25);
+    float n = cloud(p, lod);
+    if (n > 0.0) {
+      // 朝太阳的方向还有多厚的云，就有多暗
+      float block = n * 0.7 + cloud(p + toSun * 45.0, lod) + cloud(p + toSun * 110.0, lod) + cloud(p + toSun * 210.0, lod);
+      vec3 lit = sunColor * mix(1.05, 0.10, night), shade = mix(horizon, zenith, 0.4) * 0.72;
+      vec3 white = lit * (exp(-block * 7.0) + 0.35 * exp(-block * 1.6)) * (0.75 + 1.4 * pow(max(s, 0.0), 12.0)) + shade;
+      c = mix(c, white, (1.0 - exp(-n * 26.0)) * exp(-t / 9000.0)); // 天边的云没入空气
+    }
   }
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>

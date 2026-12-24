@@ -17,6 +17,7 @@ import { Net } from './net/net.ts';
 import { announcePage } from './net/presence.ts';
 import { Session, type View } from './net/session.ts';
 import { type MicState, Voice } from './net/voice.ts';
+import { createPost } from './env/post.ts';
 import { createWorld } from './world/world.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,12 +26,13 @@ const params = new URLSearchParams(location.search);
 const dev = DEV_TOOLS ? createDevTools() : null;
 
 // ---------- 渲染 ----------
-// 画布不要透明通道：枝叶边缘的半透明像素否则会透出网页底色
-const context = canvas.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' }) ?? undefined;
-const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+// 画布不要透明通道：枝叶边缘的半透明像素否则会透出网页底色。抗锯齿在 post 自己的画布里做
+const context = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }) ?? undefined;
+const renderer = new THREE.WebGLRenderer({ canvas, context });
 renderer.shadowMap.enabled = true;
+renderer.setClearColor('#b4cfe0');
 renderer.toneMapping = THREE.NeutralToneMapping; // 压住天空和雪的高光，同时保持角色与道具的原色
-const { scene, follow, setTime, setQuality } = createWorld(renderer);
+const world = createWorld(renderer), { scene, follow, setTime, setQuality } = world, post = createPost(renderer);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 2600);
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -45,7 +47,7 @@ const savedQuality = localStorage.getItem('quality');
 let autoQuality = savedQuality === null, quality = autoQuality ? 2 : Math.max(0, Math.min(2, Number(savedQuality) || 0)), slow = 0;
 function applyQuality() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, [0.8, 1, 1.5][quality]));
-  setQuality(quality); resize();
+  setQuality(quality); post.setQuality(quality); resize();
   $('quality').textContent = `画质：${autoQuality ? `自动（${QUALITY[quality]}）` : QUALITY[quality]}`;
 }
 $('quality').onclick = () => { // 自动 → 高 → 中 → 低 → 自动
@@ -406,7 +408,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
       + `位置 ${me.x.toFixed(2)} ${me.y.toFixed(2)} ${me.z.toFixed(2)}\n`
       + `预测修正 ${session.correction.toFixed(4)} m（最大 ${session.maxCorrection.toFixed(4)}）`;
   }
-  renderer.render(scene, camera);
+  if (world.ready) post.render(scene, camera); else renderer.clear(); // 着色器还在编译，先露出一片天色
 });
 
 // 供自动化测试读取
@@ -422,4 +424,4 @@ function clearView(id: number) {
   }
   return clear / 81;
 }
-if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, levels, clearView, renderer, scene, follow, setTime, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, levels, clearView, renderer, draw: post.render, scene, follow, setTime, get quality() { return quality; } } });

@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { solidsNear } from '../../../shared/world/map.ts';
 import { probe } from '../../../shared/world/solid.ts';
 import { type Environment, Grid, noise, pathDistance } from '../../../shared/world/terrain.ts';
-import { GRASS_TINT, NOISE, patch, SURFACE, surfaceUniforms } from './shared.ts';
+import { GRASS_TINT, natural, SURFACE, surfaceUniforms } from './shared.ts';
 
-const FAR_CELL = 8;
+const FAR_CELL = 6;
 const step = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** 每平方米一格的地表信息。R 小路，G 草的密度，B 树荫，A 林地 */
@@ -56,7 +56,7 @@ function mesh(grid: Grid, material: THREE.Material, hole = 0) {
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setIndex(index);
   const m = new THREE.Mesh(geo, material);
-  m.receiveShadow = true;
+  m.castShadow = m.receiveShadow = true; // 山要能把山脚遮住
   return m;
 }
 
@@ -67,62 +67,73 @@ export function createGround(e: Environment): Ground {
   const heights = new THREE.DataTexture(grid.data, grid.n, grid.n, THREE.RedFormat, THREE.FloatType);
   heights.needsUpdate = true;
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95 });
-  patch(material, { ...surfaceUniforms(), survey: { value: survey }, half_: { value: grid.half }, shoreLayer: { value: island ? 5 : 3 }, shoreTop: { value: island ? 0.55 : 0.95 }, snowLine: { value: e.id === 'mountain' ? 96 : 1000 } }, [
-    ['common', '#include <common>\nvarying vec3 vAt; varying vec3 vUp;'],
+  natural(material, { ...surfaceUniforms(), survey: { value: survey }, half_: { value: grid.half }, shoreLayer: { value: island ? 7 : 5 }, shoreTop: { value: island ? 0.55 : 0.95 }, snowLine: { value: e.id === 'mountain' ? 96 : 1000 } }, [
+    ['common', 'varying vec3 vUp;'],
     ['begin_vertex', '#include <begin_vertex>\nvAt = position; vUp = normal;'],
   ], [
-    ['common', `#include <common>
-varying vec3 vAt; varying vec3 vUp; uniform sampler2D survey; uniform float half_, shoreLayer, shoreTop, snowLine;
-${NOISE} ${GRASS_TINT} ${SURFACE}
+    ['common', `varying vec3 vUp; uniform sampler2D survey; uniform float half_, shoreLayer, shoreTop, snowLine;
+${GRASS_TINT} ${SURFACE}
 vec3 bumped; float rough, cavity;
 /* 按高度混合：石子从草里露出来，而不是半透明叠在一起 */
 void over(inout Surface a, Surface b, float w, float soft) { float k = smoothstep(0.0, 1.0, clamp((w * (1.0 + soft) - soft * (1.0 - b.height * 0.7 - (1.0 - a.height) * 0.3)) / max(1.0 - soft * 0.3, 0.01), 0.0, 1.0)); a.color = mix(a.color, b.color, k); a.bump = mix(a.bump, b.bump, k); a.height = mix(a.height, b.height, k); }`],
     ['map_fragment', `{
   vec3 p = vAt, n = normalize(vUp), px = dFdx(vAt), py = dFdy(vAt);
-  float dist = length(vViewPosition), away = smoothstep(25.0, 160.0, dist), big = vnoise(p.xz / 14.0), mid = vnoise(p.xz / 2.7);
-  vec2 q = max(abs(p.x), abs(p.z)) < half_ - 1.0 ? vec2(1) : vec2(0);
-  vec4 info = texture2D(survey, p.xz / (2.0 * half_) + 0.5) * q.x;
+  float dist = length(vViewPosition), away = smoothstep(20.0, 140.0, dist), big = vnoise(p.xz / 14.0), mid = vnoise(p.xz / 2.7);
+  float inside = max(abs(p.x), abs(p.z)) < half_ - 1.0 ? 1.0 : 0.0;
+  vec4 info = texture2D(survey, p.xz / (2.0 * half_) + 0.5) * inside;
   // 远处看不出单棵树之间的地面，用噪声估计林地
-  float woods = mix(smoothstep(0.42, 0.62, vnoise(p.xz / 38.0 + 60.0)) * 0.7, info.a, q.x);
-  // 两个尺度混用，避免看出重复
-  Surface s = planar(GRASS, p.xz * 0.42, px.xz * 0.42, py.xz * 0.42), t = planar(GRASS, p.zx * 0.083 + 0.37, px.zx * 0.083, py.zx * 0.083);
-  float lum = mix(dot(s.color, vec3(0.3, 0.6, 0.1)), dot(t.color, vec3(0.3, 0.6, 0.1)), 0.35 + 0.5 * away) / 0.24;
-  s.color = grassTint(p.xz) * mix(0.35, 1.0, lum); s.bump *= 1.0 - away * 0.6;
-  if (woods > 0.01) { Surface f = planar(FOREST, p.xz * 0.5, px.xz * 0.5, py.xz * 0.5); f.color = mix(f.color, grassTint(p.xz) * 0.5, 0.35); over(s, f, woods * (0.5 + mid * 0.7), 0.6); }
-  if (info.r > 0.01) { Surface f = planar(SAND, p.xz * 0.45, px.xz * 0.45, py.xz * 0.45), g = planar(PEBBLES, p.xz * 0.7, px.xz * 0.7, py.xz * 0.7); over(f, g, 0.35 + mid * 0.3, 0.8); f.color *= 0.95; over(s, f, info.r, 0.5); }
+  float woods = mix(smoothstep(0.42, 0.62, vnoise(p.xz / 38.0 + 60.0)) * 0.7, info.a, inside);
+  // 草地：照片保留自己的明暗和枯叶，只把平均颜色对到草叶上
+  vec3 tint = grassTint(p.xz);
+  Surface s = varied(GRASS, p.xz, 0.42, px.xz, py.xz), t = planar(GRASS, p.zx * 0.071 + 0.37, px.zx * 0.071, py.zx * 0.071);
+  s.color *= tint / vec3(0.150, 0.146, 0.050); s.color *= mix(1.0, grey(t.color) / 0.133, 0.35 + 0.45 * away);
+  s.bump = s.bump * (1.0 - away) + t.bump * 0.8 * away;
+  if (woods > 0.01) { Surface f = varied(FOREST, p.xz, 0.5, px.xz, py.xz); f.color = mix(f.color, vec3(grey(f.color)), 0.25) * 1.25; over(s, f, woods * (0.55 + mid * 0.7), 0.6); }
+  if (info.r > 0.01) { // 踩出来的路：土里嵌着碎石
+    Surface f = varied(SCREE, p.xz, 0.34, px.xz, py.xz), g = planar(PEBBLES, p.xz * 0.85, px.xz * 0.85, py.xz * 0.85); g.color *= 1.5;
+    f.color = mix(f.color, vec3(grey(f.color)) * vec3(1.12, 1.0, 0.84), 0.6) * 1.5; over(f, g, 0.1 + mid * 0.35, 0.8); over(s, f, info.r, 0.6);
+  }
   float shore = smoothstep(shoreTop + 0.45, shoreTop - 0.1, p.y + (mid - 0.5) * 0.7 + (big - 0.5) * 0.5);
-  if (shore > 0.01) { float k = shoreLayer > 4.0 ? 0.35 : 0.5; Surface f = planar(shoreLayer, p.xz * k, px.xz * k, py.xz * k); if (shoreLayer > 4.0) f.color = f.color * vec3(2.0, 1.95, 1.8); over(s, f, shore, 0.5); }
-  float bare = smoothstep(0.80, 0.66, n.y + (mid - 0.5) * 0.13 + (big - 0.5) * 0.12);
+  if (shore > 0.01) { Surface f = varied(shoreLayer, p.xz, shoreLayer > 6.0 ? 0.35 : 0.42, px.xz, py.xz); f.color *= shoreLayer > 6.0 ? vec3(2.0, 1.95, 1.9) : vec3(1.55); over(s, f, shore, 0.5); }
+  // 坡上先是碎石，再陡就露出岩壁
+  float slope = n.y + (mid - 0.5) * 0.13 + (big - 0.5) * 0.12, high = smoothstep(snowLine * 0.25, snowLine * 0.8, p.y);
+  float loose = smoothstep(0.90 + 0.06 * high, 0.76, slope) * (1.0 - info.g * 0.5);
+  if (loose > 0.01 && dist < 420.0) { Surface f = varied(SCREE, p.xz, 0.26, px.xz, py.xz); f.color = mix(vec3(grey(f.color)), f.color, 0.4) * vec3(1.65, 1.6, 1.6); over(s, f, loose * 0.8, 0.7); }
+  float bare = smoothstep(0.80, 0.66, slope);
   if (bare > 0.01) {
-    Surface f = cliff(p, n, px, py, 0.16), g = cliff(p + 3.7, n, px, py, 0.027), far = cliff(p.zyx + 41.0, n.zyx, px.zyx, py.zyx, 0.0058);
-    g.color = mix(g.color, far.color, 0.35 + 0.55 * smoothstep(120.0, 600.0, dist)); g.bump = mix(g.bump, far.bump.zyx * 1.3, 0.5);
-    // 近的尺度到了远处只剩重复的花纹，逐级淡出
-    float gone = smoothstep(35.0, 170.0, dist), dim = smoothstep(200.0, 700.0, dist);
-    f.color = mix(f.color, vec3(0.215, 0.21, 0.205), gone); f.height = mix(f.height, 0.5, gone);
-    f.color *= mix(1.0, dot(g.color, vec3(0.33)) * 4.4, 0.65 - 0.2 * dim); f.bump = f.bump * (1.0 - gone) + g.bump * (1.2 - 0.5 * dim);
-    f.color *= 0.86 + 0.28 * vnoise(vec2(p.y * 0.55 + big * 3.0, big * 4.0)); // 隐约的岩层
-    f.color = mix(f.color, grassTint(p.xz) * 1.1, 0.4 * smoothstep(0.5, 0.8, n.y + mid * 0.2) * smoothstep(snowLine, snowLine * 0.5, p.y));
+    float gone = smoothstep(45.0, 190.0, dist), dim = smoothstep(120.0, 600.0, dist);
+    // 三个尺度：手掌大的纹理、岩壁的裂隙、整面山的沟壑；近的到了远处只剩重复的花纹，逐级淡出
+    vec3 twist = 16.0 * vec3(vnoise(p.xz / 47.0 + p.y / 71.0), vnoise(p.zx / 53.0 + 8.0), vnoise(p.xy / 49.0 + 3.0)); // 扭一扭，看不出成排的重复
+    Surface g = cliff(CLIFF, p + twist, n, px, py, 0.036), far = cliff(CLIFF, p.zyx + twist * 2.0 + 41.0, n.zyx, px.zyx, py.zyx, 0.0088);
+    Surface f = Surface(vec3(0.145), vec3(0), 0.5);
+    if (gone < 1.0) { Surface c = cliff(ROCK, p, n, px, py, 0.19); f.color = mix(mix(vec3(grey(c.color)), c.color, 0.5), f.color, gone); f.bump = c.bump * (1.0 - gone); f.height = mix(c.height, 0.5, gone); }
+    float shape = mix(grey(g.color), grey(far.color), 0.35 + 0.5 * dim) / 0.083;
+    vec3 stain = mix(g.color, far.color, 0.5); stain /= max(grey(stain), 0.01); // 苔藓和铁锈的颜色
+    f.color *= mix(1.0, shape, 0.85) * mix(vec3(1), stain, 0.3) * 1.45;
+    f.color *= 0.8 + 0.4 * vnoise(vec2(p.y * 0.42 + big * 3.0, big * 4.0)); // 隐约的岩层
+    f.bump += g.bump * (1.1 - 0.7 * dim) + far.bump.zyx * 1.2;
+    f.height = mix(f.height, g.height, 0.4);
+    f.color = mix(f.color, tint * 0.9, 0.55 * smoothstep(0.5, 0.8, n.y + mid * 0.2) * (1.0 - high));
     over(s, f, bare, 0.35);
   }
-  float snow = smoothstep(-14.0, 16.0, p.y - snowLine + (big - 0.5) * 12.0 + (fbm(p.xz / 90.0) - 0.5) * 90.0) * smoothstep(0.52, 0.72, n.y + (mid - 0.5) * 0.1 * (1.0 - away) + (fbm(p.xz / 34.0 + p.y / 60.0) - 0.45) * 0.45);
   rough = 0.95;
-  if (snow > 0.01) { Surface f = planar(SNOW, p.xz * 0.2, px.xz * 0.2, py.xz * 0.2); f.color = f.color * 0.35 + vec3(0.62, 0.65, 0.70); f.bump *= 0.5; over(s, f, snow, 0.3); }
+  float snow = smoothstep(-14.0, 16.0, p.y - snowLine + (big - 0.5) * 12.0 + (fbm(p.xz / 90.0) - 0.5) * 90.0) * smoothstep(0.50, 0.70, n.y + s.bump.y * 0.1 + (mid - 0.5) * 0.1 * (1.0 - away) + (fbm(p.xz / 34.0 + p.y / 60.0) - 0.45) * 0.45);
+  if (snow > 0.01) { Surface f = varied(SNOW, p.xz, 0.16, px.xz, py.xz); f.color = mix(vec3(0.72, 0.75, 0.80), f.color * 3.6, 0.5); f.bump = f.bump * 0.6 + s.bump * 0.25; over(s, f, snow, 0.35); rough = mix(rough, 0.6, snow); }
   // 水边的地面是湿的
   float wet = smoothstep(0.32, 0.02, p.y + (mid - 0.5) * 0.12);
-  s.color *= 1.0 - 0.45 * wet; rough = mix(rough, 0.45, wet);
-  cavity = (0.55 + 0.45 * smoothstep(0.0, 0.6, s.height)) * (1.0 - 0.45 * info.b);
-  s.color *= 1.0 - 0.35 * info.b * smoothstep(30.0, 70.0, dist); // 阴影贴图照不到的远处，用树荫代替
-  bumped = normalize(n + s.bump * 0.85);
+  s.color *= 1.0 - 0.5 * wet; rough = mix(rough, 0.35, wet);
+  cavity = (0.5 + 0.5 * smoothstep(0.05, 0.6, s.height)) * (1.0 - 0.5 * info.b) * openSky(p);
+  bumped = normalize(n + s.bump * 1.1);
   diffuseColor.rgb = s.color;
 }`],
     ['roughnessmap_fragment', 'float roughnessFactor = rough;'],
     ['normal_fragment_maps', 'normal = normalize((viewMatrix * vec4(bumped, 0.0)).xyz);'],
-    ['aomap_fragment', 'reflectedLight.indirectDiffuse *= cavity;'],
+    ['aomap_fragment', 'reflectedLight.indirectDiffuse *= cavity; reflectedLight.indirectSpecular *= cavity; reflectedLight.directDiffuse *= 0.72 + 0.28 * cavity;'],
   ]);
   group.add(mesh(grid, material));
   let far: Grid | null = null;
   if (!island) {
-    const edge = Math.floor((grid.half - 2) / FAR_CELL) * FAR_CELL, half = 126 * FAR_CELL;
+    const edge = Math.floor((grid.half - 2) / FAR_CELL) * FAR_CELL, half = 168 * FAR_CELL;
     // 与近处重叠的一圈压低一点，藏在近处的地面底下
     far = new Grid(half, FAR_CELL, (x, z) => e.height(x, z) - (Math.max(Math.abs(x), Math.abs(z)) < grid.half + 1 ? 2.5 : 0));
     group.add(mesh(far, material, edge));

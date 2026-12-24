@@ -40,7 +40,14 @@ node test/browser-scenery.ts   # 只给各环境拍照，可加 mountain 或 val
 
 ## 素材来源
 
-本项目不包含原版的代码或素材。地面照片材质、枝叶贴图和岩石网格由 [Poly Haven](https://polyhaven.com) 的 CC0 素材加工而成。
+本项目不包含原版的代码或素材。`client/assets/` 里的自然素材都由 [Poly Haven](https://polyhaven.com) 的 CC0 素材加工而成：
+
+| 文件 | 原素材 |
+|---|---|
+| `grass` `forest` `rock` `cliff` `scree` `pebbles` `snow` `sand` `bark` | leafy_grass、forest_leaves_02、rock_face_03、aerial_rocks_02、rocks_ground_02、ganges_river_pebbles、snow_02、coast_sand_01，以及 tree_small_02 的树皮。`.webp` 是颜色（已乘上环境遮蔽），`-detail.jpg` 的红绿通道是法线、蓝通道是高度 |
+| `fir_a` `fir_b` `broad` | fir_sapling_medium、tree_small_02。用 Blender 把整棵树的枝叶拍成几百张小图拼在 `.webp` 里，`.json` 记下树干网格和每张小图原来的位置 |
+| `undergrowth` | 草丛、蕨、野花等植物模型的侧面照片，4×2 格，编号见 `client/src/env/grass.ts` |
+| `rock_07` `rock_09` | 同名岩石扫描，减面后的网格 |
 
 ## 浏览器限制
 

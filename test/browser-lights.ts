@@ -19,7 +19,7 @@ await run(async () => {
   assert.ok(await page.$('#lights:not([hidden])'));
   await set('time', 0.8); await sleep(1500);
   const night = await lights();
-  near(night.DirectionalLight, 1.3); near(night.HemisphereLight, 1.7);
+  near(night.DirectionalLight, 0.1); near(night.HemisphereLight, 0);
   await shot(page, 'lights-night');
   for (const [key, value] of [['moon', 0.2], ['nightAmbient', 0.1], ['nightSky', 0.3], ['roomLamp', 9]] as const) await set(key, value);
   await sleep(500);

@@ -7,7 +7,7 @@ export const nature = {
   sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color() },
   zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() },
   night: { value: 0 },
-  /** 光强相对默认值的倍数；水面自己算明暗，靠它跟上 */
+  /** 光强相对 SHADER_BASE 的倍数；水面自己算明暗，靠它跟上 */
   brightness: { value: 1 },
 };
 

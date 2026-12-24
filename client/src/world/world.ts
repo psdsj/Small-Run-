@@ -5,7 +5,7 @@ import { environmentAt } from '../../../shared/world/terrain.ts';
 import { FOG, Scenery } from '../env/index.ts';
 import { loadSurfaces, nature, warmUp } from '../env/shared.ts';
 import { createSky } from '../env/sky.ts';
-import { LIGHTING, lighting } from './lighting.ts';
+import { lighting, SHADER_BASE } from './lighting.ts';
 
 const flat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color, flatShading: true });
 
@@ -114,7 +114,7 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
     nature.zenith.value.multiplyScalar(dim); nature.horizon.value.multiplyScalar(dim);
     fog.color.copy(nature.horizon.value);
     // 草木透光、云和水面不受灯光对象影响，按同样的比例变
-    const usualSun = mix(LIGHTING.daySun, LIGHTING.moon), usualAmbient = mix(LIGHTING.dayAmbient + LIGHTING.duskAmbient * glow, LIGHTING.nightAmbient);
+    const usualSun = mix(SHADER_BASE.daySun, SHADER_BASE.moon), usualAmbient = mix(SHADER_BASE.dayAmbient + SHADER_BASE.duskAmbient * glow, SHADER_BASE.nightAmbient);
     nature.brightness.value = (sun.intensity + ambient.intensity) / (usualSun + usualAmbient);
     const a = (t / NIGHT_FROM) * Math.PI; // 太阳白天自东向西；夜里月亮停在高处
     if (night > 0.5) light.set(-14, 42, 20); else light.set(Math.cos(a) * 36, 10 + 30 * Math.sin(a), 18);

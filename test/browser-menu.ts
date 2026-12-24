@@ -51,6 +51,17 @@ try {
   ws.close();
   await page.waitForSelector('#nobody:not([hidden])');
 
+  // 停在大厅的游戏页也算开着；关掉后提示消失
+  const game = await browser.newPage();
+  await game.goto('http://localhost:3967/');
+  await page.bringToFront();
+  await sleep(300);
+  await page.click('#play');
+  await page.waitForSelector('#already:not([hidden])');
+  await page.screenshot({ path: 'test/shots/menu-already.png' });
+  await game.close();
+  await page.waitForSelector('#already', { hidden: true });
+
   await page.click('#tab-guest');
   await page.type('#address', 'http://127.0.0.1:1');
   await page.click('#join');

@@ -13,6 +13,7 @@ import { Props } from './world/props.ts';
 import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
 import { Net } from './net/net.ts';
+import { announcePage } from './net/presence.ts';
 import { Session, type View } from './net/session.ts';
 import { type MicState, Voice } from './net/voice.ts';
 import { createWorld } from './world/world.ts';
@@ -248,6 +249,7 @@ function onMessage(msg: ServerMsg) {
 
 // Ctrl+W（蹲着前进）在非全屏时会触发关闭标签页，至少先弹出确认
 addEventListener('beforeunload', (e) => { if (session) e.preventDefault(); });
+announcePage();
 
 // ---------- 主循环 ----------
 const NOTHING = { r: 0, tool: false, cloth: false };

@@ -11,6 +11,7 @@ import { shareAddresses } from '../server/addresses.ts';
 
 const APP = 'bigwalk-menu';
 const MENU_PORTS = [3939, 4939, 18939];
+const OPENING_MS = 15_000;
 
 /** 把玩家输入的地址或邀请链接变成网址；不认识时返回 null。只写 IP 时补上 https 和默认端口。 */
 export function parseAddress(text) {
@@ -66,6 +67,9 @@ function openWindow(url, root) {
 
 export async function runMenu({ root, probe, badPackages, menuPort, ports, fixedHttps }) {
   let status = 'idle', step = '', error = '', port = 0, httpsPort = 0, child = null, attempt = 0, rooms = [];
+  let pageOpen = false, openedAt = -Infinity; // 本机的游戏页；上次打开的时刻
+  // 浏览器启动和加载页面需要时间，这期间连点也不能再开
+  const gameOpen = () => pageOpen || performance.now() - openedAt < OPENING_MS;
 
   // ---------- 日志 ----------
   let log = [];
@@ -92,7 +96,7 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
   const state = () => ({
     app: APP, status, step, error, log, windows,
     ...(status === 'running' ? {
-      httpsPort, rooms, addresses: shareAddresses().map((a) => ({ label: a.label, vpn: a.vpn, url: `https://${a.address}:${httpsPort}` })),
+      httpsPort, rooms, gameOpen: gameOpen(), addresses: shareAddresses().map((a) => ({ label: a.label, vpn: a.vpn, url: `https://${a.address}:${httpsPort}` })),
     } : {}),
   });
   function push() {
@@ -107,7 +111,7 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
   // ---------- 操作 ----------
   async function create() {
     if (status === 'starting' || status === 'running') return;
-    status = 'starting'; error = ''; log = []; rooms = [];
+    status = 'starting'; error = ''; log = []; rooms = []; pageOpen = false; openedAt = -Infinity;
     const mine = ++attempt, cancelled = () => mine !== attempt;
     const fail = (message) => { if (!cancelled()) { status = 'error'; error = message; child = null; push(); } };
     const next = (text) => { step = text; say(text); push(); };
@@ -141,6 +145,7 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
         if (cancelled()) return;
         if (m?.ready) status = 'running';
         if (m?.rooms) rooms = m.rooms;
+        if (typeof m?.pageOpen === 'boolean') { pageOpen = m.pageOpen; openedAt = -Infinity; }
         push();
       });
       server.on('error', (e) => fail(`服务器无法启动：${e.message}`));
@@ -171,8 +176,11 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
     create: () => { void create(); return state(); },
     stop: async () => { await stop(); return state(); },
     join: joinServer,
-    play: () => {
+    /** 已经开着就不再打开；body 为 again 时照样再开一个 */
+    play: (body) => {
       if (status !== 'running') return { error: '服务器没有运行。' };
+      if (body !== 'again' && gameOpen()) return { open: true };
+      openedAt = performance.now();
       const url = `http://localhost:${port}/`;
       openBrowser(url);
       return { url };

@@ -51,12 +51,28 @@ if (process.argv.includes('--dev')) {
 const rooms = new Rooms();
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 http.on('upgrade', (req, socket, head) => {
-  if (req.url?.split('?')[0] === '/ws') wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws));
+  const path = req.url?.split('?')[0];
+  if (path === '/ws') wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws));
+  if (path === '/page') {
+    // 只认本机浏览器里的 localhost 页面。经隧道或反向代理进来的朋友也来自本机地址，要靠 Host 区分
+    const local = /^(::1|(::ffff:)?127\.)/.test(req.socket.remoteAddress ?? '') && /^localhost(:\d+)?$/.test(req.headers.host ?? '');
+    if (local) wss.handleUpgrade(req, socket, head, (ws) => onPage(ws)); else socket.destroy();
+  }
 });
 
 https.on('upgrade', (...args) => http.emit('upgrade', ...args)); // 包括 Vite 的热更新连接
 
 const alive = new WeakSet<WebSocket>();
+
+/** 本机开着的游戏页（client/src/net/presence.ts），告诉启动器是否还有 */
+const localPages = new Set<WebSocket>();
+function onPage(ws: WebSocket) {
+  const report = () => process.send?.({ pageOpen: localPages.size > 0 });
+  alive.add(ws); localPages.add(ws); report();
+  ws.on('pong', () => alive.add(ws));
+  ws.on('error', () => ws.terminate());
+  ws.on('close', () => { localPages.delete(ws); report(); });
+}
 
 function onConnection(ws: WebSocket) {
   let room: Room | undefined, id = 0;

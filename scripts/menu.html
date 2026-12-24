@@ -29,6 +29,7 @@ button:disabled { opacity: .6; cursor: default; }
 :focus-visible { outline: 3px solid #2b7cab; outline-offset: 2px; }
 .row { display: flex; gap: 8px; }
 .row > .primary { flex: 1; }
+#already { align-items: center; justify-content: space-between; font-size: 14px; }
 ul { list-style: none; padding: 0; display: grid; gap: 12px; }
 #addresses span { font-size: 14px; }
 #addresses input { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
@@ -64,6 +65,7 @@ details > * + * { margin-top: 8px; }
       <p id="no-address" class="error" hidden>没有找到可用的网络，朋友暂时连不上你。请检查网络连接。</p>
       <p id="no-vpn" class="note" hidden>局域网地址只有同一网络里的人能用。朋友在别处时，请双方先连上 Tailscale 等虚拟局域网，新地址会自动出现在这里。</p>
       <div class="row"><button id="play" type="button" class="primary">进入游戏</button><button id="stop" type="button">关闭服务器</button></div>
+      <div id="already" class="row" role="status" hidden><p>游戏已经在浏览器中打开，请切换到那个页面。</p><button id="again" type="button">再开一个</button></div>
       <h2>在线玩家</h2>
       <p id="nobody" class="note">还没有人。进入游戏创建房间后，把 4 位房间码告诉朋友。</p>
       <ul id="rooms"></ul>
@@ -141,6 +143,7 @@ function render(s) {
   if (s.status !== before && (starting || s.status === 'error')) $('log-box').open = s.status === 'error'; // 出错时直接展开
   before = s.status;
 
+  if (!s.gameOpen) $('already').hidden = true;
   if (!running) { shown = ''; return; }
   $('firewall-help').hidden = !s.windows;
   $('no-address').hidden = s.addresses.length > 0;
@@ -158,7 +161,8 @@ events.onerror = () => { running = false; $('gone').hidden = false; $('on').hidd
 addEventListener('beforeunload', (e) => { if (running) e.preventDefault(); }); // 关窗口会关服务器，先确认
 
 $('create').onclick = () => { $('create').disabled = true; void post('create'); };
-$('play').onclick = () => post('play');
+$('play').onclick = async () => { const r = await post('play'); $('already').hidden = !r.open; };
+$('again').onclick = () => { $('already').hidden = true; void post('play', 'again'); };
 $('stop').onclick = () => { if (confirm('关闭后，正在玩的人都会断开。确定关闭服务器？')) void post('stop'); };
 $('firewall').onclick = () => post('firewall');
 try { $('address').value = localStorage.getItem('address') ?? ''; } catch {}

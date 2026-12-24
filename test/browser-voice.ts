@@ -16,8 +16,8 @@ const connected = (p: Page, id: number) => p.waitForFunction(`__game.voice.stats
 async function pick(p: Page, id: number) {
   const t = await get<{ x: number; y: number; z: number }>(p, `session.props.get(${id})`);
   await walkTo(p, t.x, t.z, 0.8); await sleep(250); await aim(p, t.x, t.y, t.z); await sleep(100);
-  await p.mouse.click(400, 300, { delay: 60 }); await sleep(250);
-  assert.equal(await get(p, 'session.views.get(__game.session.id).holding'), -id);
+  await p.mouse.click(400, 300, { delay: 60 });
+  await p.waitForFunction(`__game.session.views.get(__game.session.id).holding === ${-id}`, { timeout: 3000 }); // 三个页面同时跑时，结果可能晚几百毫秒才到
   await p.evaluate('__game.input.pitch = 0');
 }
 

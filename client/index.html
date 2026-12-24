@@ -56,30 +56,38 @@
   </div>
 
   <div id="pause" class="overlay" hidden>
-    <div class="panel">
+    <div class="panel" id="menu">
       <button id="resume" type="button" class="primary">点击继续</button>
       <div id="places" role="group" aria-label="前往"></div>
       <table>
         <tr><th></th><th>键鼠</th><th>手柄</th></tr>
-        <tr><td>移动</td><td>W A S D</td><td>左摇杆</td></tr>
-        <tr><td>奔跑</td><td>Shift（轻点锁定）</td><td>L3</td></tr>
-        <tr><td>跳跃</td><td>空格</td><td>A / ✕</td></tr>
-        <tr><td>蹲下</td><td>左 Ctrl（或 C）</td><td>B / ○</td></tr>
-        <tr><td>坐下</td><td>Z</td><td>R3</td></tr>
-        <tr><td>举左手 / 右手</td><td>Q / E</td><td>LT / RT</td></tr>
-        <tr><td>抓取、使用 · 伸左手</td><td>鼠标左键</td><td>LB / L1</td></tr>
-        <tr><td>放下、踢、投 · 伸右手</td><td>鼠标右键</td><td>RB / R1</td></tr>
-        <tr><td>第三人称（滚轮缩放）</td><td>T</td><td>十字键上</td></tr>
-        <tr><td>环绕预览人物动作</td><td>R</td><td>十字键下</td></tr>
-        <tr><td>麦克风开关</td><td>V</td><td>Y / △</td></tr>
-        <tr><td>文字聊天</td><td>Enter</td><td>View / 触摸板</td></tr>
+        <tr><td>移动</td><td><span data-keys="forward left back right"></span></td><td>左摇杆</td></tr>
+        <tr><td>奔跑</td><td><span data-keys="run"></span>（轻点锁定）</td><td>L3</td></tr>
+        <tr><td>跳跃</td><td><span data-keys="jump"></span></td><td>A / ✕</td></tr>
+        <tr><td>蹲下</td><td><span data-keys="crouch"></span></td><td>B / ○</td></tr>
+        <tr><td>坐下</td><td><span data-keys="sit"></span></td><td>R3</td></tr>
+        <tr><td>举左手 / 右手</td><td><span data-keys="raiseL"></span> / <span data-keys="raiseR"></span></td><td>LT / RT</td></tr>
+        <tr><td>抓取、使用 · 伸左手</td><td><span data-keys="use"></span></td><td>LB / L1</td></tr>
+        <tr><td>放下、踢、投 · 伸右手</td><td><span data-keys="drop"></span></td><td>RB / R1</td></tr>
+        <tr><td>第三人称（滚轮缩放）</td><td><span data-keys="view"></span></td><td>十字键上</td></tr>
+        <tr><td>环绕预览人物动作</td><td><span data-keys="orbit"></span></td><td>十字键下</td></tr>
+        <tr><td>麦克风开关</td><td><span data-keys="mute"></span></td><td>Y / △</td></tr>
+        <tr><td>文字聊天</td><td><span data-keys="chat"></span></td><td>View / 触摸板</td></tr>
         <tr><td>菜单</td><td>Esc</td><td>Start</td></tr>
       </table>
-      <p class="note">球和队友都能抓，别人手里的也能抢。右键轻点是放下，长按再松开是踢出去；先按 Q 或 E 举过头顶，长按就变成抛投。举手按住 2 秒会锁定，再按一次放下。被抱着时按跳跃挣脱。</p>
+      <p class="note">球和队友都能抓，别人手里的也能抢。轻点 <span data-keys="drop"></span> 是放下，长按再松开是踢出去；先按 <span data-keys="raiseL"></span> 或 <span data-keys="raiseR"></span> 举过头顶，长按就变成抛投。举手按住 2 秒会锁定，再按一次放下。被抱着时按跳跃挣脱。</p>
       <p class="note" id="mic-note" hidden></p>
       <p class="note" id="edge-note" hidden>按住右键拖动触发了 Edge 鼠标手势？网页无法关闭它，请在 Edge 设置 → 外观里关闭“鼠标手势”，或把本站加入它的阻止列表。</p>
+      <button id="open-settings" type="button">设置</button>
       <button id="quality" type="button"></button>
       <button id="leave" type="button">离开房间</button>
+    </div>
+    <div class="panel" id="settings" role="group" aria-label="设置" hidden>
+      <button id="settings-back" type="button" class="primary">返回</button>
+      <label><span class="row">视角灵敏度<output id="sensitivity-value" for="sensitivity"></output></span><input id="sensitivity" type="range" min="0.1" max="3" step="0.05"></label>
+      <div id="bindings" role="group" aria-label="键位"></div>
+      <p class="note">点一个键位，再按下新的键或鼠标键；要用鼠标左键就再点它一次，按 Esc 取消。新键已有用途时，两个键位会对调。</p>
+      <button id="settings-reset" type="button">恢复默认</button>
     </div>
   </div>
 

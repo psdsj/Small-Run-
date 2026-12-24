@@ -12,6 +12,7 @@ import { createLevelViews } from './levels/index.ts';
 import { GRIP, Props } from './world/props.ts';
 import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
+import { createSettings } from './settings.ts';
 import { Net } from './net/net.ts';
 import { announcePage } from './net/presence.ts';
 import { Session, type View } from './net/session.ts';
@@ -71,7 +72,8 @@ let tunable = false;
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
 
-const input = new Input(canvas, (active) => { $('pause').hidden = active || !session; });
+const input = new Input(canvas, (active) => { settings.close(); $('pause').hidden = active || !session; });
+const settings = createSettings(input);
 input.onMute = () => voice.toggleMute();
 const hasBots = () => roster.some((p) => p.bot);
 function toggleBots() {
@@ -176,6 +178,7 @@ function toLobby(error = '') {
   props.update(new Map());
   voice.stop();
   input.stop();
+  settings.close();
   setView(false, false);
   $('hud').hidden = $('pause').hidden = true;
   if (DEV_TOOLS) dev!.tuning.hidden = true;

@@ -57,7 +57,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 | `shared/levels/` | 各关的场地、规则、参数、消息，每关一个目录 |
 | `shared/protocol.ts` | 两端之间的消息 |
 | `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`；`levels/` 是各关的服务器规则 |
-| `client/src/` | 主循环与界面 `main.ts`；`net/` 联机与语音，`player/` 人物与输入，`world/` 建筑、物品、光照，`env/` 自然景物，`levels/` 各关的画面 |
+| `client/src/` | 主循环与界面 `main.ts`，设置面板 `settings.ts`；`net/` 联机与语音，`player/` 人物与输入，`world/` 建筑、物品、光照，`env/` 自然景物，`levels/` 各关的画面 |
 | `scripts/` | Windows 启动器；`release.mjs` 把 `dev` 发布到 `main` |
 | `test/` | `*.test.ts` 不需要浏览器；`browser*.ts` 用真实 Chrome 联机并截图 |
 

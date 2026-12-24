@@ -1,11 +1,11 @@
-// 按键布局取自 Big Walk 的默认按键映射，见 README「操作」。
+// 默认按键布局取自 Big Walk，见 README「操作」；键盘和鼠标键可以在设置里改，见 bindings.ts。
 import { DEV_TOOLS } from '../../../shared/flags.ts';
 import { Btn } from '../../../shared/player/sim.ts';
+import { type Action, type Bindings, defaultBindings } from './bindings.ts';
 
-const KEYS: Record<string, number> = {
-  Space: Btn.Jump, ControlLeft: Btn.Crouch, KeyC: Btn.Crouch, KeyQ: Btn.RaiseL, KeyE: Btn.RaiseR,
+const BUTTONS: Partial<Record<Action, number>> = {
+  jump: Btn.Jump, crouch: Btn.Crouch, raiseL: Btn.RaiseL, raiseR: Btn.RaiseR, use: Btn.Use, drop: Btn.Drop,
 };
-const MOUSE: Record<number, number> = { 0: Btn.Use, 2: Btn.Drop };
 // 标准手柄（Xbox / PlayStation）：A 跳 B 蹲 LB 抓 RB 丢 LT/RT 举手
 const PAD: Record<number, number> = { 0: Btn.Jump, 1: Btn.Crouch, 4: Btn.Use, 5: Btn.Drop, 6: Btn.RaiseL, 7: Btn.RaiseR };
 const PAD_MUTE = 3, PAD_CHAT = 8, PAD_START = 9, PAD_SPRINT = 10, PAD_SIT = 11, PAD_VIEW = 12, PAD_ORBIT = 13, DEADZONE = 0.18;
@@ -24,6 +24,7 @@ const TAP_MS = 250; // 轻点奔跑键 = 锁定奔跑，按住 = 按住期间奔
 export class Input {
   yaw = 0; pitch = 0;
   enabled = false;              // 是否在房间里
+  sensitivity = 1;              // 视角转动倍率，鼠标和手柄共用
   typing = false;               // 正在打字：不采集键盘
   /** 环绕预览的镜头方向；不为 null 时鼠标只转镜头，人物朝向不变 */
   orbit: { yaw: number; pitch: number } | null = null;
@@ -34,8 +35,9 @@ export class Input {
   onMute = () => {};
   onBots = () => {};
   private locked = false; private padActive = false;
-  private keys = new Set<string>();
-  private mouse = 0;
+  private keys = new Set<string>(); // 按住的键，鼠标键也在内
+  private bindings = defaultBindings();
+  private actions = new Map<string, Action>();
   private tapped = 0;           // 两个 tick 之间按下又松开的键也不能丢
   private sit = false;
   private arms = [{ bit: Btn.RaiseL, point: Btn.Use, since: 0, locked: false }, { bit: Btn.RaiseR, point: Btn.Drop, since: 0, locked: false }];
@@ -46,6 +48,7 @@ export class Input {
 
   constructor(canvas: HTMLCanvasElement, onActive: (active: boolean) => void) {
     this.canvas = canvas; this.onActive = onActive;
+    this.setBindings(this.bindings);
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
       if (!this.locked) this.padActive = false;
@@ -57,24 +60,13 @@ export class Input {
       if (!this.active || this.typing || (DEV_TOOLS && (e.code === 'F3' || e.code === 'F4')) || e.code === 'Escape') return;
       e.preventDefault();
       if (e.repeat) return;
-      this.keys.add(e.code);
-      this.tapped |= KEYS[e.code] ?? 0;
-      if (e.code === 'ShiftLeft') this.shiftAt = performance.now();
-      if (e.code === 'KeyZ') this.sit = !this.sit;
-      if (e.code === 'KeyT') this.onToggleView();
-      if (e.code === 'KeyR') this.onToggleOrbit();
-      if (e.code === 'KeyV') this.onMute();
-      if (e.code === 'KeyB') this.onBots();
-      if (e.code === 'Enter') this.onChat();
+      this.press(e.code);
     });
     // 打字时只放行编辑用的组合键。用捕获阶段，因为聊天框会阻止冒泡
     window.addEventListener('keydown', (e) => {
       if (this.active && this.typing && e.ctrlKey && !e.altKey && !EDIT_KEYS.has(e.code)) e.preventDefault();
     }, { capture: true });
-    window.addEventListener('keyup', (e) => {
-      if (e.code === 'ShiftLeft' && this.keys.has(e.code)) this.sprint = performance.now() - this.shiftAt < TAP_MS && !this.sprint;
-      this.keys.delete(e.code);
-    });
+    window.addEventListener('keyup', (e) => this.lift(e.code));
     window.addEventListener('mousemove', (e) => {
       if (!this.locked || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; // 个别浏览器会报异常跳变
       this.look(-e.movementX * SENSITIVITY, -e.movementY * SENSITIVITY);
@@ -86,9 +78,36 @@ export class Input {
     }, { passive: false });
     // 中键自动滚动、侧键前进后退
     for (const type of ['mousedown', 'mouseup', 'auxclick'] as const) window.addEventListener(type, (e) => { if (this.locked && e.button) e.preventDefault(); });
-    window.addEventListener('mousedown', (e) => { if (this.locked) { this.mouse |= MOUSE[e.button] ?? 0; this.tapped |= MOUSE[e.button] ?? 0; } });
-    window.addEventListener('mouseup', (e) => { this.mouse &= ~(MOUSE[e.button] ?? 0); });
+    window.addEventListener('mousedown', (e) => {
+      if (!this.locked) return;
+      if (!this.typing) e.preventDefault(); // 聊天改成左键时，默认行为会让刚打开的聊天框失去焦点
+      this.press(`Mouse${e.button}`);
+    });
+    window.addEventListener('mouseup', (e) => this.lift(`Mouse${e.button}`));
     window.addEventListener('contextmenu', (e) => { if (this.enabled) e.preventDefault(); });
+  }
+
+  setBindings(bindings: Bindings) {
+    this.release();
+    this.bindings = bindings;
+    this.actions = new Map(Object.entries(bindings).flatMap(([action, codes]) => codes.map((c) => [c, action as Action] as const)));
+  }
+
+  private press(code: string) {
+    const action = this.actions.get(code);
+    this.keys.add(code);
+    if (!action) { if (code === 'KeyB') this.onBots(); return; } // 测试功能的键，被玩家占用时让给玩家
+    this.tapped |= BUTTONS[action] ?? 0;
+    if (action === 'run') this.shiftAt = performance.now();
+    if (action === 'sit') this.sit = !this.sit;
+    if (action === 'view') this.onToggleView();
+    if (action === 'orbit') this.onToggleOrbit();
+    if (action === 'mute') this.onMute();
+    if (action === 'chat') this.onChat();
+  }
+  private lift(code: string) {
+    if (this.actions.get(code) === 'run' && this.keys.has(code)) this.sprint = performance.now() - this.shiftAt < TAP_MS && !this.sprint;
+    this.keys.delete(code);
   }
 
   get active() { return this.enabled && (this.locked || this.padActive); }
@@ -151,15 +170,15 @@ export class Input {
   }
 
   sample() {
-    const on = (code: string) => (this.keys.has(code) ? 1 : 0);
-    const mx = on('KeyD') - on('KeyA') + this.pad.mx, mz = on('KeyW') - on('KeyS') + this.pad.mz;
-    let buttons = this.mouse | this.tapped | this.pad.buttons;
-    for (const k of this.keys) buttons |= KEYS[k] ?? 0;
+    const on = (action: Action) => (this.bindings[action].some((code) => this.keys.has(code)) ? 1 : 0);
+    const mx = on('right') - on('left') + this.pad.mx, mz = on('forward') - on('back') + this.pad.mz;
+    let buttons = this.tapped | this.pad.buttons;
+    for (const k of this.keys) buttons |= BUTTONS[this.actions.get(k)!] ?? 0;
     this.tapped = 0;
     buttons = this.holdArms(buttons);
     if (mx || mz || buttons & Btn.Jump) this.sit = false;
     if (!mx && !mz) this.sprint = false;            // 停下即解除奔跑锁定
-    if (this.sprint || on('ShiftLeft')) buttons |= Btn.Run;
+    if (this.sprint || on('run')) buttons |= Btn.Run;
     if (this.sit) buttons |= Btn.Sit;
     return { buttons, mx, mz, yaw: this.yaw, pitch: this.pitch };
   }
@@ -192,9 +211,10 @@ export class Input {
 
   private look(dYaw: number, dPitch: number) {
     const view = this.orbit ?? this;
+    dYaw *= this.sensitivity; dPitch *= this.sensitivity;
     view.yaw = (view.yaw + dYaw) % (Math.PI * 2);
     view.pitch = Math.max(LOOK_DOWN, Math.min(LOOK_UP, view.pitch + dPitch));
   }
   /** 清空按住的键；锁定的手臂保留。 */
-  release() { this.keys.clear(); this.mouse = 0; this.tapped = 0; this.sprint = false; }
+  release() { this.keys.clear(); this.tapped = 0; this.sprint = false; }
 }

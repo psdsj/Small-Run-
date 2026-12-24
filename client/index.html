@@ -12,16 +12,33 @@
 
   <div id="hud" hidden>
     <div id="crosshair"></div>
-    <div id="room">房间 <b id="room-code"></b><button id="copy" type="button">复制邀请链接</button></div>
-    <ul id="roster"></ul>
-    <div id="banner" hidden></div>
-    <div id="mic"></div>
+    <svg width="0" height="0" aria-hidden="true"><defs>
+      <g id="raised-hand">
+        <rect x="17" y="24" width="13" height="50" rx="6.5" transform="rotate(12 24 26)"/>
+        <circle cx="25" cy="19" r="14"/>
+      </g>
+      <g id="side-hand"><rect x="19" y="17.5" width="60" height="13" rx="6.5"/><circle cx="19" cy="24" r="14"/></g>
+    </defs></svg>
+    <div class="corner">
+      <div id="room">房间 <b id="room-code"></b><button id="copy" type="button">复制邀请链接</button></div>
+      <div id="arm-left" class="arm" role="img"><svg viewBox="0 0 48 60"><use href="#raised-hand"/><use href="#raised-hand"/></svg></div>
+    </div>
+    <div class="corner right">
+      <div id="arm-right" class="arm" role="img"><svg viewBox="0 0 48 60"><use href="#raised-hand"/><use href="#raised-hand"/></svg></div>
+      <ul id="roster"></ul>
+    </div>
+    <div id="side-left" class="arm side" role="img"><svg viewBox="0 0 60 48"><use href="#side-hand"/><use href="#side-hand"/></svg></div>
+    <div id="side-right" class="arm side" role="img"><svg viewBox="0 0 60 48"><use href="#side-hand"/><use href="#side-hand"/></svg></div>
+    <div id="offline" role="img" aria-label="连接断开，正在重连" hidden>
+      <svg viewBox="0 0 24 24"><path d="M2.5 9.5a13.5 13.5 0 0 1 19 0M6 13a8.5 8.5 0 0 1 12 0M9.3 16.3a3.8 3.8 0 0 1 5.4 0"/><circle cx="12" cy="19.5" r="1"/><path class="slash" d="M4 3l16 18"/></svg>
+    </div>
+    <div id="mic" role="img" data-state="pending">
+      <svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7"/><path class="slash" d="M4 3l16 18"/></svg>
+    </div>
+    <div id="stats"></div>
     <div id="windup" hidden></div>
-    <div id="hint"></div>
-    <div id="view-hint"></div>
-    <div id="arms"></div>
     <div id="said" hidden></div>
-    <input id="chat" autocomplete="off" placeholder="说点什么，回车发送" aria-label="文字聊天" hidden>
+    <input id="chat" autocomplete="off" aria-label="文字聊天" hidden>
   </div>
 
   <div id="lobby" class="overlay">
@@ -40,29 +57,38 @@
   </div>
 
   <div id="pause" class="overlay" hidden>
-    <div class="panel">
+    <div class="panel" id="menu">
       <button id="resume" type="button" class="primary">点击继续</button>
       <div id="places" role="group" aria-label="前往"></div>
       <table>
         <tr><th></th><th>键鼠</th><th>手柄</th></tr>
-        <tr><td>移动</td><td>W A S D</td><td>左摇杆</td></tr>
-        <tr><td>奔跑</td><td>Shift（轻点锁定）</td><td>L3</td></tr>
-        <tr><td>跳跃</td><td>空格</td><td>A / ✕</td></tr>
-        <tr><td>蹲下</td><td>左 Ctrl（或 C）</td><td>B / ○</td></tr>
-        <tr><td>坐下</td><td>Z</td><td>R3</td></tr>
-        <tr><td>举左手 / 右手</td><td>Q / E</td><td>LT / RT</td></tr>
-        <tr><td>抓取、使用 · 伸左手</td><td>鼠标左键</td><td>LB / L1</td></tr>
-        <tr><td>放下、踢、投 · 伸右手</td><td>鼠标右键</td><td>RB / R1</td></tr>
-        <tr><td>第三人称（滚轮缩放）</td><td>T</td><td>十字键上</td></tr>
-        <tr><td>环绕预览人物动作</td><td>R</td><td>十字键下</td></tr>
-        <tr><td>麦克风开关</td><td>V</td><td>Y / △</td></tr>
-        <tr><td>文字聊天</td><td>Enter</td><td>View / 触摸板</td></tr>
+        <tr><td>移动</td><td><span data-keys="forward left back right"></span></td><td>左摇杆</td></tr>
+        <tr><td>奔跑</td><td><span data-keys="run"></span>（按一下一直跑，停下解除）</td><td>L3</td></tr>
+        <tr><td>跳跃</td><td><span data-keys="jump"></span></td><td>A / ✕</td></tr>
+        <tr><td>蹲下</td><td><span data-keys="crouch"></span></td><td>B / ○</td></tr>
+        <tr><td>坐下</td><td><span data-keys="sit"></span></td><td>R3</td></tr>
+        <tr><td>举左手 / 右手</td><td><span data-keys="raiseL"></span> / <span data-keys="raiseR"></span></td><td>LT / RT</td></tr>
+        <tr><td>抓取、使用 · 伸左手</td><td><span data-keys="use"></span></td><td>LB / L1</td></tr>
+        <tr><td>放下、踢、投 · 伸右手</td><td><span data-keys="drop"></span></td><td>RB / R1</td></tr>
+        <tr><td>第三人称（滚轮缩放）</td><td><span data-keys="view"></span></td><td>十字键上</td></tr>
+        <tr><td>环绕预览人物动作</td><td><span data-keys="orbit"></span></td><td>十字键下</td></tr>
+        <tr><td>麦克风开关</td><td><span data-keys="mute"></span></td><td>Y / △</td></tr>
+        <tr><td>文字聊天</td><td><span data-keys="chat"></span></td><td>View / 触摸板</td></tr>
         <tr><td>菜单</td><td>Esc</td><td>Start</td></tr>
       </table>
-      <p class="note">球和队友都能抓，别人手里的也能抢。右键轻点是放下，长按再松开是踢出去；先按 Q 或 E 举过头顶，长按就变成抛投。手电按左键开关，对讲机按住左键说话。举手按住 2 秒会锁定，再按一次放下。被抱着时按跳跃挣脱。玻璃起雾后，空手对着它按住左键写画，拿着布按住左键擦掉。</p>
+      <p class="note">球和队友都能抓，别人手里的也能抢。轻点 <span data-keys="drop"></span> 是放下，长按再松开是踢出去；先按 <span data-keys="raiseL"></span> 或 <span data-keys="raiseR"></span> 举过头顶，长按就变成抛投。举手按住 2 秒会锁定，再按一次放下。被抱着时按跳跃挣脱。</p>
+      <p class="note" id="mic-note" hidden></p>
       <p class="note" id="edge-note" hidden>按住右键拖动触发了 Edge 鼠标手势？网页无法关闭它，请在 Edge 设置 → 外观里关闭“鼠标手势”，或把本站加入它的阻止列表。</p>
+      <button id="open-settings" type="button">设置</button>
       <button id="quality" type="button"></button>
       <button id="leave" type="button">离开房间</button>
+    </div>
+    <div class="panel" id="settings" role="group" aria-label="设置" hidden>
+      <button id="settings-back" type="button" class="primary">返回</button>
+      <label><span class="row">视角灵敏度<output id="sensitivity-value" for="sensitivity"></output></span><input id="sensitivity" type="range" min="0.1" max="3" step="0.05"></label>
+      <div id="bindings" role="group" aria-label="键位"></div>
+      <p class="note">点一个键位，再按下新的键或鼠标键；要用鼠标左键就再点它一次，按 Esc 取消。新键已有用途时，两个键位会对调。</p>
+      <button id="settings-reset" type="button">恢复默认</button>
     </div>
   </div>
 

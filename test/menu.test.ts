@@ -5,6 +5,7 @@ import { request } from 'node:http';
 import type { NetworkInterfaceInfo } from 'node:os';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import WebSocket from 'ws';
 import { shareAddresses } from '../server/addresses.ts';
 // @ts-expect-error 启动脚本是普通 JS，没有类型
 import { parseAddress } from '../scripts/menu.mjs';
@@ -58,6 +59,21 @@ test('创建、检查地址、关闭、再创建；启动器被杀时服务器�
   assert.deepEqual(await post('/api/join', `https://localhost:${s.httpsPort}/?room=ABCD`), { url: `https://localhost:${s.httpsPort}/?room=ABCD` });
   assert.match((await post('/api/join', 'http://127.0.0.1:1')).error, /连不上/);
   assert.match((await post('/api/join', MENU)).error, /不是 BigWalk/);
+
+  // 进入游戏：页面加载中或已开着时不再打开，关掉后可以再开
+  const url = `http://localhost:${PORT}/`;
+  assert.deepEqual(await post('/api/play'), { url });
+  assert.deepEqual(await post('/api/play'), { open: true });
+  const game = new WebSocket(`ws://localhost:${PORT}/page`);
+  await once(game, 'open'); await sleep(100);
+  assert.deepEqual(await post('/api/play'), { open: true });
+  assert.deepEqual(await post('/api/play', 'again'), { url });
+  game.close();
+  await until(async () => !(await state()).gameOpen);
+  const friend = new WebSocket(`ws://localhost:${PORT}/page`, { headers: { Host: 'x.trycloudflare.com' } });
+  await once(friend, 'error'); // 经隧道进来的朋友不算本机页面
+  assert.equal((await state()).gameOpen, false);
+  assert.deepEqual(await post('/api/play'), { url });
 
   assert.equal((await post('/api/stop')).status, 'idle');
   assert.equal(await up(), false);

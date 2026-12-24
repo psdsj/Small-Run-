@@ -8,6 +8,8 @@ interface Pos { x: number; y: number; z: number; yaw: number }
 /** sealed：与听者不在同一个隔音空间，完全听不到 */
 type Speaker = Pos & { sealed: boolean };
 
+const LOSS_WINDOW = 5; // 丢包率取最近几次采样的合计；一秒只有约 50 个包，单次采样跳动太大
+
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** [原版] 音量随距离的衰减：0m 为 1，30m 为 0，前段下降得快。 */
@@ -26,6 +28,7 @@ interface Peer {
   waiting: RTCIceCandidateInit[];
   audio?: { element: HTMLAudioElement; meter: AnalyserNode; lowpass: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode; radio: GainNode; radioPan: StereoPannerNode };
   level: number;
+  packets: { lost: number; received: number }; // 上次采样时的累计数
 }
 
 export interface VoiceScene {
@@ -47,6 +50,7 @@ export class Voice {
   private ice: RTCIceServer[] = [];
   private buffer = new Float32Array(512);
   private radioWas = 0;
+  private losses: { lost: number; received: number }[] = [];
   private send: (to: number, data: Signal) => void;
 
   constructor(send: (to: number, data: Signal) => void) { this.send = send; }
@@ -152,6 +156,29 @@ export class Voice {
 
   level(id: number) { return this.peers.get(id)?.level ?? 0; }
 
+  /** 每秒调用一次：统计这段时间收到和丢失的语音包 */
+  async sampleLoss() {
+    const sum = { lost: 0, received: 0 };
+    await Promise.all([...this.peers.values()].map(async (p) => {
+      for (const s of (await p.pc.getStats()).values()) {
+        if (s.type !== 'inbound-rtp') continue;
+        const { packetsLost: lost = 0, packetsReceived: received = 0 } = s as RTCInboundRtpStreamStats;
+        sum.lost += lost - p.packets.lost; sum.received += received - p.packets.received;
+        p.packets = { lost, received };
+      }
+    }));
+    this.losses.push(sum);
+    if (this.losses.length > LOSS_WINDOW) this.losses.shift();
+  }
+
+  /** 最近几秒的丢包率，0–1；没有收到别人的语音数据时为 null。只有语音走 UDP 会丢包，游戏数据走 WebSocket，丢了会重传，表现为延迟升高。 */
+  get loss() {
+    let lost = 0, received = 0;
+    for (const s of this.losses) { lost += s.lost; received += s.received; }
+    lost = Math.max(0, lost); // 迟到的包会让累计丢失数回落
+    return lost + received > 0 ? lost / (lost + received) : null;
+  }
+
   /** 供调试面板和测试读取 */
   stats(id: number) {
     const p = this.peers.get(id);
@@ -175,7 +202,7 @@ export class Voice {
   private create(id: number, nonce: number, offerer: boolean) {
     this.close(id);
     const pc = new RTCPeerConnection({ iceServers: this.ice });
-    const p: Peer = { pc, nonce, offerer, sender: null, waiting: [], level: 0 };
+    const p: Peer = { pc, nonce, offerer, sender: null, waiting: [], level: 0, packets: { lost: 0, received: 0 } };
     this.peers.set(id, p);
     pc.onicecandidate = (e) => { if (e.candidate) this.send(id, { nonce, ice: e.candidate.toJSON() }); };
     pc.ontrack = (e) => this.play(p, new MediaStream([e.track]));
@@ -231,5 +258,5 @@ export class Voice {
     p.pc.close();
     if (p.audio) { p.audio.element.srcObject = null; p.audio.pan.disconnect(); p.audio.radioPan.disconnect(); }
   }
-  private closeAll() { for (const id of [...this.peers.keys()]) this.close(id); }
+  private closeAll() { for (const id of [...this.peers.keys()]) this.close(id); this.losses = []; }
 }

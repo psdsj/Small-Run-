@@ -26,9 +26,15 @@ await run(async () => {
   const speed = (p: Page, id: number) => p.evaluate(`new Promise((ok) => { let from; (function f(now) { // 按帧的实际时刻算，机器忙时也准
     const v = __game.session.views.get(${id}); if (!from && now) from = { x: v.x, z: v.z, now };
     from && now - from.now > 300 ? ok(Math.hypot(v.x - from.x, v.z - from.z) / (now - from.now) * 1000) : requestAnimationFrame(f); })(); })`) as Promise<number>;
+  // 刚进场是高画质，和别的测试一起跑时只有 10 帧左右，几秒后才自动降档；测速要等帧率稳定
+  await A.evaluate(`new Promise((ok, no) => { const t0 = performance.now(); let last = t0, calm = t0; (function f() {
+    const now = performance.now(); if (now - last > 34) calm = now; last = now;
+    now - calm > 1000 ? ok() : now - t0 > 20000 ? no(new Error('帧率一直不稳')) : requestAnimationFrame(f); })(); })`);
   await A.evaluate('__game.input.yaw = 2.6');
   await A.keyboard.down('w'); await A.keyboard.press('ShiftLeft'); await sleep(300);
   assert.ok(await speed(A, a) > 3, '轻点 Shift 应锁定奔跑');
+  await A.keyboard.press('ShiftLeft', { delay: 400 }); await sleep(200);
+  assert.ok(await speed(A, a) > 3, '再按、长按后松开都不应取消奔跑');
   await A.keyboard.up('w'); await sleep(100); await A.keyboard.down('w'); await sleep(300);
   assert.ok(await speed(A, a) < 2.4, '停下后应恢复步行');
   await A.keyboard.up('w');
@@ -38,6 +44,7 @@ await run(async () => {
   await walkTo(B, ball.x, ball.z, 0.95); await sleep(300);
   await aim(B, ball.x, ball.y, ball.z); await sleep(100);
   assert.ok(await B.$('#crosshair.target'), '准星应提示可抓');
+  await sleep(200); await shot(B, '41-target');
   await B.mouse.click(400, 300, { delay: 60 }); await sleep(400);
   assert.equal(await get(B, `views.get(${b}).holding`), -4);
   await B.evaluate('__game.input.pitch = 0'); await sleep(200);
@@ -102,10 +109,20 @@ await run(async () => {
 
   // 举手按住 2 秒锁定，松开仍举着，再按一次放下
   const arms = async () => (await get<number>(A, `views.get(${a}).buttons`)) & 32;
-  await A.keyboard.down('q'); await sleep(2200); await A.keyboard.up('q'); await sleep(150);
-  assert.ok(await arms(), '应锁定举手'); assert.equal(await A.$eval('#arms', (e) => e.textContent), '左手已锁定');
+  const icon = (side: string) => A.$eval(`#arm-${side}`, (e) => (e as HTMLElement).dataset.state);
+  await A.keyboard.down('q'); await sleep(300); assert.equal(await icon('left'), 'raised'); await sleep(1900); await A.keyboard.up('q'); await sleep(150);
+  assert.ok(await arms(), '应锁定举手'); assert.equal(await icon('left'), 'locked'); assert.equal(await icon('right'), undefined);
+  await A.keyboard.down('e'); await sleep(900); await shot(A, '42-arm-icons');
+  // 边举边指：图标从角上换到屏幕两侧
+  const sideIcon = (s: string) => A.$eval(`#side-${s}`, (e) => (e as HTMLElement).dataset.state);
+  await A.mouse.down(); await A.mouse.down({ button: 'right' }); await sleep(2300); // 比锁定所需的 2 秒长
+  assert.equal(await sideIcon('left'), 'locked'); assert.equal(await sideIcon('right'), 'raised', '侧平举不应参与锁定'); assert.equal(await icon('left'), undefined);
+  await shot(A, '46-side-icons');
+  await A.mouse.up(); await A.mouse.up({ button: 'right' }); await sleep(150);
+  assert.equal(await sideIcon('left'), undefined); assert.equal(await icon('left'), 'locked');
+  await A.keyboard.up('e');
   await A.keyboard.press('q', { delay: 60 }); await sleep(150);
-  assert.ok(!await arms(), '再按一次应放下');
+  assert.ok(!await arms(), '再按一次应放下'); assert.equal(await icon('left'), undefined);
 
   // 文字聊天：打字时不会移动，对方头顶出现气泡
   const before = await view(A, a);
@@ -117,6 +134,8 @@ await run(async () => {
   assert.equal(await A.$eval('#said', (e) => e.textContent), 'hi www');
   assert.ok(await A.$('#chat[hidden]'));
   await aim(B, still.x, still.y + 1.3, still.z); await sleep(150); await shot(B, '10-bubble');
+  await A.keyboard.press('Enter'); await sleep(200); await shot(A, '45-chat-empty'); await A.keyboard.press('Escape'); await sleep(100);
+  if (!await A.evaluate('__game.input.active')) { await A.click('#resume', { delay: 20 }); await A.waitForFunction('__game.input.active'); }
 
   // 手柄：按布局逐个触发
   await A.evaluate(`(() => { const pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -130,7 +149,7 @@ await run(async () => {
   await A.evaluate('__game.input.yaw += Math.PI'); // 背对 B，免得被挡住
   const p0 = await view(A, a);
   await A.evaluate('__pad.axes = [0, -1, 0, 0]'); await press(10, true); await sleep(60); await press(10, false); await sleep(300);
-  assert.ok(await speed(A, a) > 3, 'L3 应切换奔跑');
+  assert.ok(await speed(A, a) > 3, 'L3 应锁定奔跑');
   await A.evaluate('__pad.axes = [0, 0, 0, 0]');
   assert.ok(Math.hypot((await view(A, a)).x - p0.x, (await view(A, a)).z - p0.z) > 1);
   await sleep(300); await press(11, true); await sleep(60); await press(11, false); await sleep(500);

@@ -16,6 +16,9 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const HEAD_R = 0.16, CHEST_R = 0.126, BELLY_R = 0.225, HAND_R = 0.061, LIMB_R = 0.026;
 // [原版] 自己低头看到的是另一套身体：没有头和胸，臀部后移，肩膀移到视野两侧，脚的位置不变，因此能看见脚和地面
 const NEAR_BACK = 0.37, NEAR_SHOULDER = v3(0.313, -0.212, 0.028);
+// 胳膊竖直举起时，平视只有余光能扫到手：手心正好压在画面左右边缘上，露出半个，胳膊在画面外。
+// depth：离镜头多远；up：在画面上半部的多高处（1 是顶边），留出角上的房间信息
+const NEAR_RAISE = { depth: 0.8, up: 0.66 };
 
 const sphere = new THREE.SphereGeometry(1, 32, 20);
 const nose = new THREE.CapsuleGeometry(0.047, 0.112, 8, 20).rotateX(Math.PI / 2);
@@ -102,7 +105,8 @@ function label(name: string) {
   return tag;
 }
 
-interface Held { r: number; tool: boolean; cloth: boolean }
+/** grip：捧小件时手心离中线多远；球和空手为 0 */
+interface Held { r: number; grip: number; cloth: boolean }
 
 /** 身旁某处脚下的高度，只算不高于自己的 */
 function groundAt(v: View, dx: number, dz: number) {
@@ -195,10 +199,10 @@ export class Avatar {
   }
 
   /**
-   * firstPerson：完整的身体只留影子，改画给自己看的那一套，并把举起的手移到视野内。
+   * firstPerson：第一人称时的镜头，否则为 null。这时完整的身体只留影子，改画给自己看的那一套；举起的手要按画面边缘来摆。
    * under：脚下踩着的人；loaded：头上有人（这时不颠，否则头脚会脱开）
    */
-  update(v: View, dt: number, firstPerson: boolean, held: Held, voice: number, night: number, under: { id: number; x: number; z: number } | null, loaded: boolean) {
+  update(v: View, dt: number, firstPerson: THREE.PerspectiveCamera | null, held: Held, voice: number, night: number, under: { id: number; x: number; z: number } | null, loaded: boolean) {
     // 动画完全由显示位置推导，网络上不需要同步动画状态
     const { mix } = this, base = under?.id ?? 0, ax = v.x - (under?.x ?? 0), az = v.z - (under?.z ?? 0); // 踩着人时只算相对移动
     if (this.last && dt > 0 && this.last.base === base) {
@@ -256,7 +260,7 @@ export class Avatar {
     // 全身姿势：从基本的站、蹲、走跑开始，逐层盖上别的状态
     const right = this.vx * cos - this.vz * sin, ahead = -this.vx * sin - this.vz * cos, low = Math.max(0, Math.min(1, (STAND_H - v.h) / (STAND_H - CROUCH_H)));
     const gait = { speed, fx: speed > 1e-3 ? right / speed : 0, fz: speed > 1e-3 ? ahead / speed : 1, crouch: low };
-    const arms = [0, 1].map((i) => v.holding !== 0 && (!held.tool || i === 1) || (v.buttons & (i ? Btn.RaiseR | Btn.Drop : Btn.RaiseL | Btn.Use)) !== 0);
+    const arms = [0, 1].map((i) => v.holding !== 0 || (v.buttons & (i ? Btn.RaiseR | Btn.Drop : Btn.RaiseL | Btn.Use)) !== 0);
     this.beat = (this.beat + dt / mixed(P.IDLE, P.CROUCH_IDLE, low)) % 1;
     this.phase = speed > 0.05 ? (this.phase + dt / P.period(gait)) % 1 : 0;
     let pose = P.blend(P.idle(this.beat, this.calm, mix.steady), P.crouchIdle(this.beat, mix.steady), low);
@@ -282,16 +286,16 @@ export class Avatar {
     this.head.rotation.set(v.pitch * (v.pitch > 0 ? 0.8 : 0.7), twist, -pose[P.ROLL] * DEG, 'YXZ');
     for (const m of this.bodyMats) m.colorWrite = m.depthWrite = !firstPerson;
     this.tag.position.y = eyeHeight(v.h) + 0.45;
-    this.near.root.visible = firstPerson;
-    for (const rig of firstPerson ? [this.body, this.near] : [this.body]) this.poseRig(rig, v, dt, held, twist, pose, follow, wind);
+    this.near.root.visible = !!firstPerson;
+    for (const rig of firstPerson ? [this.body, this.near] : [this.body]) this.poseRig(rig, v, dt, held, twist, pose, follow, wind, firstPerson);
   }
 
-  private poseRig(rig: Rig, v: View, dt: number, held: Held, twist: number, pose: P.Pose, follow: number[] | null, wind: number) {
+  private poseRig(rig: Rig, v: View, dt: number, held: Held, twist: number, pose: P.Pose, follow: number[] | null, wind: number, camera: THREE.PerspectiveCamera | null) {
     const { near } = rig, eye = eyeHeight(v.h), sit = isSitting(v), holdRadius = held.r;
     rig.belly.position.copy(joint(pose, P.PELVIS));
     // 第一人称坐着时，影子的臀部也后移：贴地处的阴影有条纹，要让可见的那个臀部盖住
     if (near || (sit && this.near.root.visible)) rig.belly.position.z += NEAR_BACK;
-    const touch = !v.holding || held.cloth ? touching(v) : null, writing = held.cloth ? 1 : 0; // 布在右手，写字用左手
+    const touch = !v.holding || held.cloth ? touching(v) : null;
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, foot = joint(pose, P.FOOT[i]), { tip } = rig.legs[i];
       foot.y += ANKLE;
@@ -306,10 +310,10 @@ export class Avatar {
       if (follow) {
         goal.set(side * follow[2] / 100, follow[3] / 100 + v.h - STAND_H, -follow[4] / 100);
         elbow.set(side * 0.33, follow[5] / 100 + v.h - STAND_H, -follow[6] / 100);
-      } else if (held.tool) {
+      } else if (held.grip) {
         const at = carryPoint(carrier, holdRadius, true);
-        goal.set(at.x, at.y - 0.06, at.z + 0.08).applyAxisAngle(UP, twist);
-        busy = i === 1; // 工具只占右手
+        goal.set(side * held.grip, at.y - 0.03, at.z + 0.03).applyAxisAngle(UP, twist);
+        elbow.lerp(v3(side * 0.44, chest.y + 0.11, 0), v.lift).applyAxisAngle(UP, twist);
       } else if (v.holding) {
         const r = holdRadius || 0.2, at = carryPoint(carrier, r);
         if (holdRadius) goal.set(side * Math.min(r, 0.4) * (1 - v.lift * 0.35), at.y - r * mixed(0.35, 0.8, v.lift), at.z + r * 0.3 * (1 - v.lift) + wind * 0.2 * v.lift);
@@ -320,16 +324,22 @@ export class Avatar {
         goal.set(side * (near ? 0.69 : 0.61), eye + (near ? -0.2 : -0.34), near ? 0.08 : 0);
         elbow.set(side * 0.34, chest.y - 0.02, 0.08);
       } else if (raise) {
-        if (near) { goal.set(side * 0.5, 0.24, -0.64).applyAxisAngle(RIGHT, v.pitch); goal.y += eye; }
-        else goal.set(side * 0.26, eye + 0.2, chest.z);
-        elbow.set(side * 0.45, chest.y - 0.01, 0.03);
+        if (near && camera) {
+          const { depth, up } = NEAR_RAISE, top = depth * Math.tan(camera.fov * DEG / 2), edge = top * camera.aspect;
+          goal.set(side * edge, top * up, -depth);
+          elbow.set(side * (edge + 0.12), top * up - 0.25, -depth * 0.6); // 肩和肘都在画面边缘以外，整条胳膊就不会露出来
+          for (const p of [goal, elbow]) { p.applyAxisAngle(RIGHT, v.pitch).applyAxisAngle(UP, twist); p.y += eye; }
+        } else {
+          goal.set(side * 0.26, eye + 0.2, chest.z);
+          elbow.set(side * 0.45, chest.y - 0.01, 0.03);
+        }
       } else if (point) {
         goal.set(side * (near ? -0.05 : 0.16), 0.08, -0.62).applyAxisAngle(RIGHT, v.pitch).applyAxisAngle(UP, twist).add(shoulder);
         elbow.set(side * 0.22, 0.03, -0.03).applyAxisAngle(UP, twist).add(chest);
       } else busy = false;
-      if (touch && i === writing) { // 手掌放在笔尖旁边，不挡住刚写的字
+      if (touch && (held.cloth || i === 0)) { // 擦用双手按着布；写用左手，手掌放在笔尖旁边，不挡住刚写的字
         goal.set(touch.x - v.x, touch.y - v.y - (held.cloth ? 0 : 0.05), touch.z - v.z).applyAxisAngle(UP, -this.root.rotation.y);
-        if (!held.cloth) goal.x -= 0.03;
+        goal.x += held.cloth ? side * held.grip * 0.7 : -0.03;
         busy = true;
       }
       const reach = rig.reach[i];

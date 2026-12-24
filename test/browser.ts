@@ -39,6 +39,8 @@ await run(async () => {
   await walkTo(B, 6, 12);
   await B.keyboard.down('Shift'); await B.keyboard.down('Space'); await walkTo(B, 2, 11); await B.keyboard.up('Space'); await B.keyboard.up('Shift');
   const correction = await B.evaluate('__game.session.maxCorrection') as number;
+  const corner = await B.$eval('#stats', (e) => e.textContent!);
+  assert.ok(Number(/延迟 (\d+) ms/.exec(corner)?.[1]) >= 115, `右下角的延迟不对：${corner}`);
   console.log(`120ms 延迟下最大预测修正 ${correction.toFixed(5)} m`);
   assert.ok(correction < 0.05);
 
@@ -86,11 +88,13 @@ await run(async () => {
   // 断线重连：杀掉连接后自动恢复，仍是同一角色
   const before = await view(C, c);
   await C.evaluate('window.__old = __game.session; __game.net.ws.close()');
+  await C.waitForSelector('#offline:not([hidden])', { timeout: 2000 }); await shot(C, '44-offline');
   await C.waitForFunction('__game.session !== __old && __game.session.views.size === 3', { timeout: 8000 });
   await sleep(300);
   const after = await view(C, c);
   assert.equal(await idOf(C), c);
   assert.ok(Math.hypot(after.x - before.x, after.z - before.z) < 0.1, '重连后位置变了');
+  assert.ok(await C.$('#offline[hidden]'), '重连后断线图标应消失');
 
   await A.close(); await sleep(400);
   assert.equal((await C.$$('#roster li')).length, 2);

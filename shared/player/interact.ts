@@ -15,13 +15,13 @@ export const lookDir = (yaw: number, pitch: number) =>
 /**
  * 被搬运者的位置：r 为物品半径时返回物品中心；r 为 0 时返回被抱玩家的脚底。
  * 物品可在身前（lift 0）和头顶（lift 1）之间切换；玩家和原版一样始终举在头顶。
- * tool：单手拿的工具，位置在右手。
+ * tool：球以外的小件，捧得比球高、比球远，平视时也看得见。
  */
 export function carryPoint(c: Holder, r: number, tool = false) {
   if (!r) return { x: c.x, y: c.y + c.h + 0.05, z: c.z };
   if (tool) {
-    const f = 0.52 * (1 - c.lift), side = 0.27, low = eyeHeight(c.h) - 0.32, high = c.h + 0.3;
-    return { x: c.x - Math.sin(c.yaw) * f + Math.cos(c.yaw) * side, y: c.y + low + (high - low) * c.lift, z: c.z - Math.cos(c.yaw) * f - Math.sin(c.yaw) * side };
+    const f = 0.52 * (1 - c.lift), low = eyeHeight(c.h) - 0.32, high = c.h + 0.3;
+    return { x: c.x - Math.sin(c.yaw) * f, y: c.y + low + (high - low) * c.lift, z: c.z - Math.cos(c.yaw) * f };
   }
   const front = (0.27 + r) * (1 - c.lift), low = c.h * 0.5, high = c.h + r + 0.04;
   return { x: c.x - Math.sin(c.yaw) * front, y: c.y + low + (high - low) * c.lift, z: c.z - Math.cos(c.yaw) * front };

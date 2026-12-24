@@ -16,12 +16,13 @@ const connected = (p: Page, id: number) => p.waitForFunction(`__game.voice.stats
 async function pick(p: Page, id: number) {
   const t = await get<{ x: number; y: number; z: number }>(p, `session.props.get(${id})`);
   await walkTo(p, t.x, t.z, 0.8); await sleep(250); await aim(p, t.x, t.y, t.z); await sleep(100);
-  await p.mouse.click(400, 300, { delay: 60 }); await sleep(250);
-  assert.equal(await get(p, 'session.views.get(__game.session.id).holding'), -id);
+  await p.mouse.click(400, 300, { delay: 60 });
+  await p.waitForFunction(`__game.session.views.get(__game.session.id).holding === ${-id}`, { timeout: 3000 }); // 三个页面同时跑时，结果可能晚几百毫秒才到
   await p.evaluate('__game.input.pitch = 0');
 }
 
 await run(async () => {
+  const mic = (p: Page) => p.$eval('#mic', (e) => (e as HTMLElement).dataset.state);
   const A = await open('阿岩'); await A.click('#create'); await play(A);
   const code = await A.$eval('#room-code', (e) => e.textContent);
   const B = await open('小波', `?room=${code}`); await B.click('#join'); await play(B);
@@ -32,13 +33,17 @@ await run(async () => {
   const heard = await Promise.all([loudest(A, b), loudest(B, a), loudest(C, a), loudest(C, b)]);
   console.log('三人互相听到的音量', heard.map((v) => v.toFixed(2)).join(' '));
   assert.ok(Math.min(...heard) > 0.1);
-  assert.match((await A.$eval('#mic', (e) => e.textContent))!, /已开/);
+  assert.equal(await mic(A), 'on');
+
+  // 右下角的帧率、丢包率、延迟都有数值
+  await A.waitForFunction(`/^帧率 \\d+ +丢包 [\\d.]+% +延迟 \\d+ ms$/.test(document.getElementById('stats').textContent)`, { timeout: 5000 });
+  console.log(await A.$eval('#stats', (e) => e.textContent));
 
   // 静音后对方听不到，恢复后又能听到
   await A.keyboard.press('v'); await sleep(300); // 等路上的最后一点声音到达
   await B.waitForFunction(`__game.voice.level(${a}) < 0.03`, { timeout: 3000 }); // 音量表逐帧回落，帧率低时要等久一点
   assert.ok(await loudest(B, a) < 0.03, '静音后仍有声音');
-  assert.match((await A.$eval('#mic', (e) => e.textContent))!, /静音/);
+  assert.equal(await mic(A), 'muted'); await shot(A, '43-muted');
   await A.keyboard.press('v'); await sleep(300); assert.ok(await loudest(B, a) > 0.1);
 
   // 各拿一台对讲机，B 走远：直达声音变小变闷，对讲机仍然清楚
@@ -50,23 +55,21 @@ await run(async () => {
   assert.ok(far.gain < near.gain * 0.6 && far.cutoff < near.cutoff * 0.7 && far.radio < 0.01);
   await A.mouse.move(400, 300); await A.mouse.down(); await sleep(500);
   assert.ok((await get<Stats>(B, `voice.stats(${a})`)).radio > 0.8, 'B 应从对讲机听到 A');
-  assert.equal(await B.$eval('#hint', (e) => e.textContent), '有人正在说话');
   await shot(A, '11-radio');
   await A.mouse.up(); await sleep(500);
   assert.ok((await get<Stats>(B, `voice.stats(${a})`)).radio < 0.05, '松开后应停止');
   // 拿着对讲机打字，远处也能看到
   await A.keyboard.press('Enter'); await A.keyboard.type('over'); await A.keyboard.press('Enter'); await sleep(200);
-  assert.equal(await B.$eval('#said', (e) => e.textContent), '对讲机 · 阿岩：over');
+  assert.equal(await B.$eval('#said', (e) => e.textContent), '阿岩：over');
   // 走进隔音房间：直达声、对讲机、文字都断开
   await walkTo(B, -6.5, 16, 0.4); await walkTo(B, -3, 16, 0.3); await walkTo(B, -3, 20, 0.4); await sleep(200);
   assert.equal(await get(B, `session.views.get(${b}).holding`), 0, '转门应卸下对讲机');
-  assert.equal(await B.$eval('#said', (e) => e.textContent), '转门不让带东西，已放在门口');
   await A.mouse.down(); await sleep(700);
   const sealed = await get<Stats>(B, `voice.stats(${a})`);
   assert.ok(sealed.gain < 0.001 && sealed.radio < 0.001, `隔音房间里仍有声音 ${sealed.gain} ${sealed.radio}`);
   await A.mouse.up(); await sleep(2800);
   await A.keyboard.press('Enter'); await A.keyboard.type('hey'); await A.keyboard.press('Enter'); await sleep(200);
-  assert.notEqual(await B.$eval('#said', (e) => e.textContent), '对讲机 · 阿岩：hey');
+  assert.notEqual(await B.$eval('#said', (e) => e.textContent), '阿岩：hey');
 
   // 夜里的手电
   await pick(C, 8);

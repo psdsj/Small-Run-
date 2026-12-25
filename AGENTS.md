@@ -25,7 +25,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 | | 做法 |
 |---|---|
-| 可抓取的道具 | 圆角、半写实半卡通：轮廓圆润饱满，细节和材质（橡胶、金属、搪瓷、布）取自真实物件。代码生成，颜色烘焙在顶点上，共用 `client/src/world/prop-models.ts` 的几种 `MeshStandardMaterial` |
+| 可抓取的道具 | 偏写实、略带卡通：比例和结构照真实物件来，棱角只倒小圆角，表面略有使用痕迹；细节和材质（橡胶、金属、搪瓷、布）取自真实物件。代码生成，颜色烘焙在顶点上，共用 `client/src/world/prop-models.ts` 的几种 `MeshStandardMaterial` |
 | 角色、关卡建筑 | 代码拼出的球、胶囊、方块、圆柱；纯色 `MeshLambertMaterial`，不用贴图和描边。颜色取自 `shared/world/solid.ts` 的 `PALETTE` 和 `shared/protocol.ts` 的 `COLORS` |
 | 地形、水、天空、草木、岩石 | 贴近真实：照片材质、自然光照、远景雾。都在 `client/src/env/` |
 | 光照 | 16 分钟一昼夜。夜里要能玩，关卡室内自带灯光 |

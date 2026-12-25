@@ -5,11 +5,27 @@ import { SYMBOLS, trace } from '../../../../shared/levels/fog-glass/symbols.ts';
 const SIZE = 256, PAD = 0.1;
 
 /** symbol 为 null 时只有底色 */
-export function symbolTexture(symbol: number | null, ink: string, paper: string) {
+export const symbolTexture = (symbol: number | null, ink: string, paper: string) => paint([symbol], ink, paper);
+
+/** 全部图案从上往下排成一条，首尾相接，供屏幕滚动 */
+export function symbolStrip(ink: string, paper: string) {
+  const map = paint(SYMBOLS.map((_, i) => i), ink, paper);
+  map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
+function paint(symbols: (number | null)[], ink: string, paper: string) {
   const c = document.createElement('canvas'), g = c.getContext('2d')!;
-  c.width = c.height = SIZE;
-  g.fillStyle = paper; g.fillRect(0, 0, SIZE, SIZE);
+  c.width = SIZE; c.height = SIZE * symbols.length;
+  g.fillStyle = paper; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = ink;
+  for (const symbol of symbols) { drawSymbol(g, symbol); g.translate(0, SIZE); }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  return map;
+}
+
+function drawSymbol(g: CanvasRenderingContext2D, symbol: number | null) {
   const at = (v: number) => SIZE * (PAD + (1 - PAD * 2) * v);
   for (const stroke of symbol === null ? [] : SYMBOLS[symbol]) {
     const points = trace(stroke, 24);
@@ -22,7 +38,4 @@ export function symbolTexture(symbol: number | null, ink: string, paper: string)
       }
     });
   }
-  const map = new THREE.CanvasTexture(c);
-  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  return map;
 }

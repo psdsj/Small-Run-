@@ -2,22 +2,20 @@
 import * as THREE from 'three';
 import { BUTTON, DISPLAY, SLOTS, TILE_SIZE } from '../../../../shared/levels/fog-glass/layout.ts';
 import { aimAt } from '../../../../shared/levels/fog-glass/puzzle.ts';
-import { SYMBOLS } from '../../../../shared/levels/fog-glass/symbols.ts';
 import type { LevelServerMsg } from '../../../../shared/protocol.ts';
 import type { PropKind } from '../../../../shared/world/props.ts';
 import type { View } from '../../net/session.ts';
 import type { LevelContext } from '../level.ts';
 import { Confetti } from './confetti.ts';
 import { faceTexture, RIGHT, WAITING, WRONG } from './faces.ts';
-import { ScreenFlip } from './screen-flip.ts';
-import { symbolTexture } from './symbol-art.ts';
+import { ScreenReels } from './screen-reels.ts';
 
 type PuzzleMsg = Extract<LevelServerMsg, { t: 'puzzle' }>;
 const COLOR = { idle: '#8f8672', drawing: '#ffe9c0', open: '#ffe9c0', judging: '#ffe9c0', wrong: '#ff5a3c', solved: '#7dff9a' }, EMPTY = '#39434d';
 
 export class PuzzleView {
   private msg: PuzzleMsg = { t: 'puzzle', question: null, filled: SLOTS.map(() => false), state: 'idle', face: 0 };
-  private screens: ScreenFlip; private lamps: THREE.MeshBasicMaterial[];
+  private screens: ScreenReels; private lamps: THREE.MeshBasicMaterial[];
 
   private emotes: THREE.CanvasTexture[]; // 4 个等待的表情，然后是对、错
   private emote: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; private age = 0; // 当前表情出现多久了
@@ -25,7 +23,7 @@ export class PuzzleView {
   private confetti: Confetti;
 
   constructor(scene: THREE.Scene, sound: LevelContext['sound']) {
-    this.screens = new ScreenFlip(scene, sound, SYMBOLS.map((_, i) => symbolTexture(i, '#ffffff', '#1b242c')), symbolTexture(null, '#ffffff', '#1b242c'));
+    this.screens = new ScreenReels(scene, sound);
     const dark = new THREE.MeshLambertMaterial({ color: '#26303a' });
     this.lamps = SLOTS.map(({ x, y, z, front }) => {
       const floor = y - TILE_SIZE / 2, w = TILE_SIZE + 0.08;

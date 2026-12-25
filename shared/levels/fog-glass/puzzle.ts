@@ -5,11 +5,11 @@ import { eyeHeight, TICK } from '../../player/sim.ts';
 import { inZone, SLIDE_SECONDS } from '../level.ts';
 import { BUTTON, ROOM_ZONES, SLOTS, TILES } from './layout.ts';
 
-/** idle：门开着或正在关，没有在解谜；drawing：门关好了，屏幕正在快速翻动抽题；open：作答中；judging：已提交，正在逐个弹出表情；wrong：结果不对，显示一会儿后回到 open；solved：完成 */
+/** idle：门开着或正在关，没有在解谜；drawing：门关好了，屏幕正在滚动抽题；open：作答中；judging：已提交，正在逐个弹出表情；wrong：结果不对，显示一会儿后回到 open；solved：完成 */
 export type PuzzleState = 'idle' | 'drawing' | 'open' | 'judging' | 'wrong' | 'solved';
 
-/** 抽题多久后定格（秒） */
-export const DRAW_SECONDS = 5;
+/** 抽题一共多久；其中最后多久用来让屏幕一块块停在题目上（秒） */
+export const DRAW_SECONDS = 5, STOP_SECONDS = 1.8;
 /** 出结果前弹出几个表情，每个多久；错误的结果显示多久（秒） */
 export const FACES = 4, FACE_SECONDS = 0.8, WRONG_SECONDS = 5;
 
@@ -28,7 +28,7 @@ export function aimAt(me: { x: number; y: number; z: number; h: number }, yaw: n
 const canSubmit = (state: PuzzleState) => state === 'open' || state === 'wrong';
 
 export class Puzzle {
-  /** 从左到右的图案编号。门开着时没有题目，屏幕是黑的。关门时就定好了，抽完才公布，见 shown */
+  /** 从左到右的图案编号。门开着时没有题目，屏幕是黑的。关门时就定好了，屏幕该停下时才公布，见 shown */
   question: number[] | null = null;
   /** 各槽里牌的物品编号，0 = 空 */
   slots: number[] = SLOTS.map(() => 0);
@@ -36,8 +36,11 @@ export class Puzzle {
   private correct = false; // 提交那一刻的判定，之后再动牌也不影响
   private ticks = 0;       // 进入当前状态多久了
 
-  /** 可以告诉玩家的题目；抽题期间不能提前发出去 */
-  get shown() { return this.state === 'idle' || this.state === 'drawing' ? null : this.question; }
+  /** 可以告诉玩家的题目；屏幕开始停下之前不能提前发出去 */
+  get shown() {
+    const hidden = this.state === 'idle' || (this.state === 'drawing' && this.ticks < (DRAW_SECONDS - STOP_SECONDS) * TICK);
+    return hidden ? null : this.question;
+  }
 
   /** 正在显示第几个表情 */
   get face() { return this.state === 'judging' ? Math.min(FACES - 1, Math.floor(this.ticks / TICK / FACE_SECONDS)) : 0; }

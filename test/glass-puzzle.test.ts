@@ -5,7 +5,7 @@ import type { FogGlassRun } from '../server/levels/fog-glass.ts';
 import type { LiveProp } from '../server/props.ts';
 import { Room } from '../server/room.ts';
 import { BUTTON, DOOR, DOOR_BUTTONS, GLASS, inside, SCREENS, SLOTS, TILES } from '../shared/levels/fog-glass/layout.ts';
-import { aimAt, DRAW_SECONDS, FACE_SECONDS, FACES, WRONG_SECONDS } from '../shared/levels/fog-glass/puzzle.ts';
+import { aimAt, DRAW_SECONDS, FACE_SECONDS, FACES, STOP_SECONDS, WRONG_SECONDS } from '../shared/levels/fog-glass/puzzle.ts';
 import { SYMBOLS, trace } from '../shared/levels/fog-glass/symbols.ts';
 import { SLIDE_SECONDS } from '../shared/levels/level.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
@@ -79,14 +79,15 @@ test('题目：关门才出题，开门就作废，再关换新的；5 个互不
   assert.equal(seen.size, 9); assert.ok(all.size > 22);
 });
 
-test('抽题：门关好后持续 5 秒，这期间不发出题目、不能提交；中途开门就中止', () => {
+test('抽题：门关好后持续 5 秒，这期间不能提交，屏幕该停下时才发出题目；中途开门就中止', () => {
   const g = setup([[-2, 22], [3, 22]], false), sent = () => g.log.flatMap((m) => (m.t === 'puzzle' ? [m] : []));
   g.log.length = 0; g.toggle(); g.run(0.1);
   assert.equal(g.puzzle.state, 'drawing');
   g.press(); assert.equal(g.puzzle.state, 'drawing', '抽题时不能提交');
-  g.run(DRAW_SECONDS - 1); assert.equal(g.puzzle.state, 'drawing');
-  for (const m of sent()) assert.equal(m.question, null, '抽完之前不能泄露题目');
-  g.run(1); assert.equal(g.puzzle.state, 'open'); assert.deepEqual(sent().at(-1)!.question, g.puzzle.question);
+  g.run(DRAW_SECONDS - STOP_SECONDS - 1); assert.equal(g.puzzle.state, 'drawing');
+  for (const m of sent()) assert.equal(m.question, null, '屏幕停下之前不能泄露题目');
+  g.run(1); assert.equal(g.puzzle.state, 'drawing'); assert.deepEqual(sent().at(-1)!.question, g.puzzle.question, '要留出时间让屏幕停在题目上');
+  g.run(STOP_SECONDS); assert.equal(g.puzzle.state, 'open'); assert.deepEqual(sent().at(-1)!.question, g.puzzle.question);
   g.toggle(); g.toggle(); g.run(1); assert.equal(g.puzzle.state, 'drawing');
   g.toggle(); g.run(DRAW_SECONDS + 1); assert.deepEqual([g.puzzle.state, g.puzzle.question], ['idle', null]);
 });

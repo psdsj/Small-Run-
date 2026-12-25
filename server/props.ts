@@ -4,9 +4,10 @@ import type { PropSpawn } from '../shared/world/props.ts';
 import { probe } from '../shared/world/solid.ts';
 import { terrainHeight, WATER } from '../shared/world/terrain.ts';
 import type { PropBody } from '../shared/player/interact.ts';
-import { DT, type PlayerState, RADIUS } from '../shared/player/sim.ts';
+import { DT, type PlayerState, touchProp } from '../shared/player/sim.ts';
 
 const GRAVITY = 9.81, BOUNCE = 0.45, ROLL_DRAG = 1.1, TOOL_DRAG = 7;
+const MAX_PUSH = 0.1; // 物品一个 tick 最多被另一件挤开多远；再大就可能越过薄玻璃的中线
 
 export interface LiveProp extends PropBody { vx: number; vy: number; vz: number; holder: number; asleep: boolean; yaw: number; on: boolean; spawn: PropSpawn }
 
@@ -44,13 +45,12 @@ function collide(b: LiveProp) {
 export function stepProp(b: LiveProp, players: Iterable<PlayerState>) {
   // 走路能把球踢开
   for (const p of players) {
-    if (p.held || p.y > b.y + b.r || p.y + p.h < b.y - b.r) continue;
-    const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz), gap = RADIUS + b.r - d;
-    if (gap <= 0) continue;
-    const nx = d > 1e-3 ? dx / d : 1, nz = d > 1e-3 ? dz / d : 0;
-    b.x += nx * Math.min(gap, 0.12); b.z += nz * Math.min(gap, 0.12);
-    const kick = (p.vx * nx + p.vz * nz) * 1.15 - (b.vx * nx + b.vz * nz);
-    if (kick > 0) { b.vx += nx * kick; b.vz += nz * kick; }
+    const c = touchProp(p, b);
+    if (!c || c.gap < 1e-4) continue;
+    const { nx, ny, nz } = c, push = Math.min(c.gap, 0.12);
+    b.x += nx * push; b.y += ny * push; b.z += nz * push;
+    const kick = (p.vx * nx + p.vy * ny + p.vz * nz) * 1.15 - (b.vx * nx + b.vy * ny + b.vz * nz);
+    if (kick > 0) { b.vx += nx * kick; b.vy += ny * kick; b.vz += nz * kick; }
     b.asleep = false;
   }
   if (b.asleep) return;
@@ -70,6 +70,30 @@ export function stepProp(b: LiveProp, players: Iterable<PlayerState>) {
   if (b.y < WATER - 0.6) { // 掉进海里 → 回到原处
     const s = b.spawn;
     Object.assign(b, { x: s.x, y: s.y ?? terrainHeight(s.x, s.z) + 1.5, z: s.z, vx: 0, vy: 0, vz: 0 });
+  }
+}
+
+/** 物品互相碰撞：按体积分配动量；拿在手里的推不动，只会撞开别的。 */
+export function collideProps(props: LiveProp[], players: Map<number, PlayerState>) {
+  const still = { vx: 0, vy: 0, vz: 0 };
+  for (let i = 0; i < props.length; i++) for (let j = i + 1; j < props.length; j++) {
+    const a = props[i], b = props[j];
+    if ((a.holder || a.asleep) && (b.holder || b.asleep) && !a.holder === !b.holder) continue;
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz), gap = a.r + b.r - d;
+    if (gap < 1e-3) continue; // 留一点余量，挨着的才能一起静止
+    const nx = d > 1e-3 ? dx / d : 1, ny = d > 1e-3 ? dy / d : 0, nz = d > 1e-3 ? dz / d : 0;
+    const wa = a.holder ? 0 : 1 / a.r ** 3, wb = b.holder ? 0 : 1 / b.r ** 3, ka = wa / (wa + wb), kb = wb / (wa + wb);
+    // 手里的物品自身速度恒为 0，按拿着它的人算
+    const va = a.holder ? players.get(a.holder) ?? still : a, vb = b.holder ? players.get(b.holder) ?? still : b;
+    const vn = (vb.vx - va.vx) * nx + (vb.vy - va.vy) * ny + (vb.vz - va.vz) * nz;
+    const impulse = vn < 0 ? -vn * (vn < -1 ? 1 + BOUNCE : 1) : 0, push = Math.min(gap, MAX_PUSH);
+    for (const [o, k] of [[a, -ka], [b, kb]] as const) {
+      if (o.holder) continue;
+      o.x += nx * push * k; o.y += ny * push * k; o.z += nz * push * k;
+      o.vx += nx * impulse * k; o.vy += ny * impulse * k; o.vz += nz * impulse * k;
+      o.asleep = false;
+      collide(o);
+    }
   }
 }
 

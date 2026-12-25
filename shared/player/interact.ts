@@ -1,5 +1,5 @@
 // 抓取与搬运的几何规则。服务器据此判定，客户端据此画准星提示和手中的物体。
-import { wallBetween } from '../world/map.ts';
+import { turnstiles, wallBetween } from '../world/map.ts';
 import { CROUCH_H, eyeHeight, type PlayerState } from './sim.ts';
 
 const REACH = 1.5, REACH_UP = 1; // [原版] 从眼睛到目标表面；越往上看够得越近
@@ -50,6 +50,17 @@ export function pickTarget(
     for (let y = 0.3; y < Math.max(p.h, CROUCH_H); y += 0.35) consider(p.id, p.x, p.y + y, p.z, 0.25);
   }
   return best;
+}
+
+/** 准星正对着、伸手够得着的转门的序号，没有则为 -1。只能从门的前后两面操作。 */
+export function pickTurnstile(me: { x: number; y: number; z: number; h: number }, yaw: number, pitch: number) {
+  const d = lookDir(yaw, pitch), ey = me.y + eyeHeight(me.h);
+  return turnstiles.findIndex((t) => {
+    const side = Math.sign(me.z - t.z), face = t.z + side * t.hz, far = (face - me.z) / d.z;
+    if ((me.z - face) * side < 0 || d.z * side >= 0 || far > REACH) return false;
+    const x = me.x + d.x * far, y = ey + d.y * far;
+    return Math.abs(x - t.x) < t.hx && y > t.y && y < t.top;
+  });
 }
 
 const DEG = Math.PI / 180;

@@ -14,12 +14,8 @@ export const solids: Solid[] = [...islandSolids, ...levels.flatMap((l) => l.soli
 export const propSpawns: PropSpawn[] = [...islandProps, ...levels.flatMap((l) => l.props)];
 
 export const turnstiles: Turnstile[] = levels.flatMap((l) => l.turnstiles);
-/** 只挡物品、不挡人的区域，也不能隔着它伸手抓东西 */
+/** 转门占据的空间：人和物品都走不过去，也不能隔着它伸手抓东西。顺序与 turnstiles 相同 */
 export const gates: Solid[] = turnstiles.map((t) => solid('box', t.x, t.z, t.y - 0.5, t.top, t.hx, t.hz, ''));
-/** 所在的转门，不在则为 null。 */
-export const turnstileAt = (x: number, y: number, z: number) =>
-  turnstiles.find((t) => Math.abs(x - t.x) < t.hx && Math.abs(z - t.z) < t.hz && y > t.y - 0.5 && y < t.top) ?? null;
-
 const rooms = levels.flatMap((l) => l.rooms);
 /** 所在的隔音房间的编号，0 = 室外。不同的编号之间声音完全不通。 */
 export const roomAt = (x: number, y: number, z: number) => rooms.findIndex((r) => inZone(r, x, y, z)) + 1;

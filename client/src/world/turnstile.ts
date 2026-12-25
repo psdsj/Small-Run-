@@ -1,9 +1,10 @@
-// 转门。门翼跟着人转，完全由显示位置推导，不经过网络；位置来自各关卡的 layout.ts，阻挡与没收规则见 shared/player/sim.ts 和 server/room.ts。
+// 转门。平时静止，服务器通知有人穿过时快速转几圈再停下；位置来自各关卡的 layout.ts，规则见 server/room.ts 的 passTurnstile。
 import * as THREE from 'three';
 import type { Turnstile } from '../../../shared/levels/level.ts';
 import { turnstiles } from '../../../shared/world/map.ts';
 
 const WINGS = 4, STEP = Math.PI * 2 / WINGS, radius = (t: Turnstile) => t.hx - 0.07;
+const SPIN_TIME = 1.2, SPIN_STEPS = 6; // 转 6 格 = 一圈半
 
 /** 门楣上的"不能带东西"标志 */
 function sign() {
@@ -20,7 +21,7 @@ function sign() {
 }
 
 export class Turnstiles {
-  private rotors: { at: Turnstile; root: THREE.Group; speed: number }[];
+  private rotors: { root: THREE.Group; from: number; to: number; time: number }[];
 
   constructor(scene: THREE.Scene) {
     const badge = sign();
@@ -46,23 +47,23 @@ export class Turnstiles {
       const plate = new THREE.Mesh(new THREE.CircleGeometry(0.27, 32), badge);
       plate.position.set(x, at.top + 0.4, z - at.hz + 0.02); plate.rotation.y = Math.PI;
       scene.add(root, plate);
-      return { at, root, speed: 0 };
+      return { root, from: STEP / 2, to: STEP / 2, time: SPIN_TIME };
     });
   }
 
-  update(people: Iterable<{ x: number; y: number; z: number }>, dt: number) {
-    const all = [...people];
+  /** 还在转时又有人穿过：从当前角度接着转 */
+  spin(door: number) {
+    const r = this.rotors[door];
+    if (!r) return;
+    r.from = r.root.rotation.y; r.time = 0;
+    r.to = (Math.ceil(r.from / STEP - 0.5) + 0.5 + SPIN_STEPS) * STEP; // 总是停在门翼斜着的位置，正好封住门洞
+  }
+
+  update(dt: number) {
     for (const r of this.rotors) {
-      let near = radius(r.at) + 0.2, angle: number | null = null;
-      for (const p of all) {
-        const dx = p.x - r.at.x, dz = p.z - r.at.z, d = Math.hypot(dx, dz);
-        if (d < near && p.y < r.at.top) { near = d; angle = Math.atan2(-dz, dx); }
-      }
-      if (angle === null) { r.speed *= Math.exp(-1.6 * dt); r.root.rotation.y += r.speed * dt; continue; } // 人走后靠惯性再转一会儿
-      // 让人始终处在两扇门翼的正中：转到最近的那个等价角度
-      const off = angle + STEP / 2 - r.root.rotation.y, turn = (off - Math.round(off / STEP) * STEP) * (1 - Math.exp(-16 * dt));
-      r.root.rotation.y += turn;
-      if (dt > 0) r.speed += (Math.max(-6, Math.min(6, turn / dt)) - r.speed) * Math.min(1, dt * 10);
+      if (r.time >= SPIN_TIME) continue;
+      r.time = Math.min(SPIN_TIME, r.time + dt);
+      r.root.rotation.y = r.from + (r.to - r.from) * (1 - (1 - r.time / SPIN_TIME) ** 3); // 一开始最快，逐渐停下
     }
   }
 }

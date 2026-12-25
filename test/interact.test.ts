@@ -5,7 +5,7 @@ import { Room } from '../server/room.ts';
 import { propSpawns } from '../shared/world/map.ts';
 import { GROUND } from '../shared/world/terrain.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
-import { Btn, type Command, type PlayerState } from '../shared/player/sim.ts';
+import { Btn, type Command, type PlayerState, RADIUS } from '../shared/player/sim.ts';
 
 type Snap = Extract<ServerMsg, { t: 's' }>;
 /** 用假连接驱动真实的 Room，逐 tick 前进 */
@@ -223,4 +223,65 @@ test('语音协商消息只转给指定的人', () => {
   g.room.receive(1, g.players[0].ws, { t: 'rtc', to: 3, data: { nonce: 5 } });
   g.room.receive(1, g.players[0].ws, { t: 'rtc', to: 99, data: {} });
   assert.deepEqual(got, [[], [], [[1, { nonce: 5 }]]]);
+});
+
+type Live = { x: number; y: number; z: number; r: number; vx: number; vy: number; vz: number; holder: number; asleep: boolean };
+const liveProps = (g: ReturnType<typeof setup>) => (g.room as unknown as { props: Live[] }).props;
+const still = { vx: 0, vy: 0, vz: 0, asleep: false };
+
+test('物品互相碰撞：滚动的球撞开静止的球；叠在一起的会分开并静止', () => {
+  const g = setup(1), [a, b] = liveProps(g);
+  Object.assign(g.state(0), { x: 0, z: 0 });
+  Object.assign(a, still, { x: 4, y: GROUND + a.r, z: 14, vx: 5 }); Object.assign(b, still, { x: 5.5, y: GROUND + b.r, z: 14 });
+  for (let i = 0; i < 90; i++) { g.run(1 / 60); assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > a.r + b.r - 0.1, '穿过去了'); }
+  assert.ok(b.x > 6 && a.x < b.x, JSON.stringify([a.x, b.x]));
+  const tools = liveProps(g).slice(7, 13);
+  for (const t of tools) Object.assign(t, still, { x: 5, y: GROUND + 0.5, z: 12 });
+  g.run(4);
+  tools.forEach((p, i) => tools.slice(i + 1).forEach((q) => assert.ok(Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > p.r + q.r - 0.01)));
+  assert.ok(tools.every((p) => p.asleep), '应当静止下来');
+});
+
+test('手里的球会撞开地上的球，自己不受影响', () => {
+  const g = setup(1); face(g, 0, 4); g.tap(0, Btn.Use);
+  const s = g.state(0), b = liveProps(g)[5];
+  Object.assign(s, { x: 5, y: GROUND, z: 14 }); Object.assign(b, still, { x: 5, y: GROUND + b.r, z: 12 });
+  g.players[0].cmd = { buttons: 0, mx: 0, mz: 1, yaw: 0, pitch: 0 }; g.run(1);
+  assert.equal(s.holding, -4); assert.ok(b.z < 11.5, `没撞开：${b.z}`);
+});
+
+test('球在空地上一推就走，顶着墙就挡住人；中间隔着另一个球也一样', () => {
+  for (const count of [1, 2]) {
+    const g = setup(1), s = g.state(0), balls = liveProps(g).slice(3, 3 + count);
+    Object.assign(s, { x: 0, y: GROUND, z: -12 });
+    // 红色高台的南面在 z = -16
+    let z = -16;
+    for (const b of balls) { Object.assign(b, still, { x: 0, y: GROUND + b.r, z: z + b.r }); z += b.r * 2; }
+    g.players[0].cmd = { buttons: Btn.Run, mx: 0, mz: 1, yaw: 0, pitch: 0 }; g.run(2);
+    assert.ok(s.z > z + RADIUS - 0.08, `${count} 个球没挡住：${s.z}`);
+    assert.ok(balls.every((b) => b.z - b.r > -16.02), '球被挤进墙里');
+  }
+  const g = setup(1), s = g.state(0), b = liveProps(g)[3];
+  Object.assign(s, { x: 5, y: GROUND, z: 16 }); Object.assign(b, still, { x: 5, y: GROUND + b.r, z: 15 });
+  g.players[0].cmd = { buttons: 0, mx: 0, mz: 1, yaw: 0, pitch: 0 }; g.run(1.5);
+  assert.ok(s.z < 13.3 && b.z < s.z, `空地上被球挡住了：${s.z} ${b.z}`);
+});
+
+test('跳到球上能站住；落在头上的球会滚下去', () => {
+  const g = setup(1), s = g.state(0), b = liveProps(g)[3];
+  Object.assign(b, still, { x: 5, y: GROUND + b.r, z: 14 });
+  Object.assign(s, { x: 5, y: GROUND + 1.5, z: 14, grounded: false }); g.run(1);
+  assert.ok(s.grounded && Math.abs(s.y - (b.y + b.r)) < 0.02, `脚底 ${s.y}`);
+  Object.assign(s, { x: 5, y: GROUND, z: 11 });
+  Object.assign(b, still, { x: 5.05, y: GROUND + 3, z: 11 }); g.run(3);
+  assert.ok(b.y < GROUND + b.r + 0.05 && Math.hypot(b.x - s.x, b.z - s.z) > b.r + RADIUS - 0.02, JSON.stringify(b));
+});
+
+test('别人抱着的球会把人慢慢挤开', () => {
+  const g = setup(2); face(g, 0, 4); g.tap(0, Btn.Use);
+  Object.assign(g.state(0), { x: 5, y: GROUND, z: 14 }); Object.assign(g.state(1), { x: 5, y: GROUND, z: 13.3 });
+  g.players[0].cmd = { buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }; g.run(1);
+  const b = liveProps(g)[3], s = g.state(1);
+  assert.ok(Math.hypot(b.x - s.x, b.z - s.z) > b.r + RADIUS - 0.02);
+  assert.equal(g.state(0).holding, -4);
 });

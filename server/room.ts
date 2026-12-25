@@ -1,15 +1,16 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
+import type { Turnstile } from '../shared/levels/level.ts';
 import { DEV_TOOLS } from '../shared/flags.ts';
 import { DAY_MINUTES } from '../shared/world/day.ts';
-import { roomAt, turnstileAt } from '../shared/world/map.ts';
+import { roomAt, turnstiles } from '../shared/world/map.ts';
 import { terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
-import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, WINDUP } from '../shared/player/interact.ts';
+import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
 import { Btn, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/player/sim.ts';
 import { type Bot, createBots } from './bots.ts';
 import { createLevels } from './levels/index.ts';
-import { createProps, type LiveProp, placeProp, stepProp } from './props.ts';
+import { collideProps, createProps, type LiveProp, placeProp, stepProp } from './props.ts';
 
 const RESUME_MS = 60_000;      // 断线后保留角色多久
 const EMPTY_ROOM_MS = 120_000; // 空房间保留多久
@@ -196,6 +197,7 @@ export class Room {
     }
     for (const s of this.world.values()) if (!s.held) this.placeCarried(s);
     for (const b of this.props) if (!b.holder) stepProp(b, this.world.values());
+    collideProps(this.props, this.world);
     this.tickNo++;
     for (const l of this.levels) l.tick(this.tickNo);
     if (this.tickNo % SNAPSHOT_EVERY === 0) this.sendSnapshots(now);
@@ -223,11 +225,21 @@ export class Room {
     return count;
   }
 
-  /** 转门不让带东西：手里的物品或队友留在来的那一侧、门的旁边。from：这一步之前的 z */
-  private checkTurnstile(p: Player, from: number) {
-    const s = p.state, door = s.holding && !s.held ? turnstileAt(s.x, s.y, s.z) : null;
-    if (!door) return;
-    const target = s.holding, out = from < door.z ? -1 : 1;
+  /** 穿过转门，到它的另一侧。不让带东西：手里的物品或队友留在来的那一侧、门的旁边。 */
+  private passTurnstile(p: Player, index: number) {
+    const s = p.state, door = turnstiles[index];
+    this.dropBeside(p, door);
+    for (const q of this.world.values()) if (q.ride === p.id) q.ride = 0; // 踩在头上的人不跟着过去
+    const room = door.hx - RADIUS, z = door.z - Math.sign(s.z - door.z) * (door.hz + RADIUS + 0.2); // 离远一点，不会被转着的门翼扫到
+    const x = Math.max(door.x - room, Math.min(door.x + room, s.x)), y = Math.max(door.y, terrainHeight(x, z));
+    Object.assign(s, { x, y, z, vx: 0, vy: 0, vz: 0, ride: 0, grounded: true, airTop: y });
+    this.broadcast({ t: 'spin', door: index });
+  }
+
+  private dropBeside(p: Player, door: Turnstile) {
+    const s = p.state;
+    if (!s.holding) return;
+    const target = s.holding, out = s.z < door.z ? -1 : 1;
     this.release(p, 0);
     if (target < 0) {
       const b = this.props[-target - 1];
@@ -250,8 +262,7 @@ export class Room {
     }
     if (!p.state.daze) this.interact(p, cmd, pressed);
     const s = p.state, { x, y, z } = s, h = s.h;
-    stepPlayer(s, cmd, this.world);
-    this.checkTurnstile(p, z);
+    stepPlayer(s, cmd, this.world, this.props);
     for (const l of this.levels) l.step(p, cmd);
     if (s.daze && s.holding) this.release(p, 0); // 摔晕了会松手
     // 头顶高度的变化（含蹲起）也要传给上面的人；重生瞬移除外
@@ -261,8 +272,12 @@ export class Room {
 
   private interact(p: Player, cmd: Command, pressed: (b: number) => boolean) {
     const s = p.state;
-    if (pressed(Btn.Use) && s.holding < 0) this.useTool(p);
-    else if (pressed(Btn.Use) && !s.holding && (!p.bot || p.bot.grabs)) this.grab(p, pickTarget(s, cmd.yaw, cmd.pitch, this.world.values(), this.props));
+    if (pressed(Btn.Use) && (!p.bot || p.bot.grabs || s.holding)) {
+      const door = s.held ? -1 : pickTurnstile(s, cmd.yaw, cmd.pitch);
+      if (door >= 0) this.passTurnstile(p, door); // 先于抓取：抓取的准星有容差，会误抓到头上或旁边的人
+      else if (s.holding < 0) this.useTool(p);
+      else if (!s.holding) this.grab(p, pickTarget(s, cmd.yaw, cmd.pitch, this.world.values(), this.props));
+    }
     if (!(cmd.buttons & Btn.Use)) this.stopTalking(p);
     if (pressed(Btn.Drop) && s.holding) p.dropTicks = 1;
     else if (p.dropTicks && cmd.buttons & Btn.Drop) p.dropTicks++;

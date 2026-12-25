@@ -4,7 +4,7 @@ import { propSpawns } from '../../../shared/world/map.ts';
 import type { PropKind } from '../../../shared/world/props.ts';
 import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
 import { carryPoint } from '../../../shared/player/interact.ts';
-import { type Body, Btn, CROUCH_H, type Command, createState, DT, type PlayerState, stepPlayer } from '../../../shared/player/sim.ts';
+import { type Body, Btn, CROUCH_H, type Command, createState, DT, type PlayerState, type PropCollider, stepPlayer } from '../../../shared/player/sim.ts';
 
 const INTERP_DELAY = 100;     // 远端玩家显示在多少毫秒之前
 const RESYNC = 250;           // 播放进度偏差超过这么多毫秒就直接跳过去
@@ -53,6 +53,7 @@ export class Session {
   private outbox: WireCommand[] = [];
   private accumulator = 0;
   private bodies = new Map<number, Body>();  // 最新快照中的其他玩家，供预测碰撞
+  private colliders: PropCollider[] = [];    // 最新快照中的物品，同上
   private snapshots: Snapshot[] = [];
   private clock: number | null = null;       // 服务器时间 - 本地时间
   private playhead = 0;                      // 远端玩家正播放到的服务器时间
@@ -81,9 +82,10 @@ export class Session {
     this.keepVisualPosition(() => {
       this.bodies.clear();
       for (const [id, x, y, z, , , h, , , ride, held, , lift] of msg.p) if (id !== this.id) this.bodies.set(id, { id, x, y, z, h, ride, held, lift });
+      this.colliders = msg.b.map(([id, x, y, z, holder]) => ({ id, x, y, z, holder, r: propSpawns[id - 1].r }));
       const old = this.state;
       this.state = { ...msg.you };
-      for (const c of this.pending) stepPlayer(this.state, c, this.bodies);
+      for (const c of this.pending) stepPlayer(this.state, c, this.bodies, this.colliders);
       const s = this.state, dx = s.x - old.x, dy = s.y - old.y, dz = s.z - old.z;
       this.prev.x += dx; this.prev.y += dy; this.prev.z += dz;
       if (!s.ride && !s.held && !old.ride && !old.held) {
@@ -111,7 +113,7 @@ export class Session {
       this.outbox.push(packCommand(cmd));
       const ride = this.state.ride, before = ride ? this.displayed(1) : null;
       const { x, y, z, h, lift } = this.state;
-      stepPlayer(this.state, cmd, this.bodies);
+      stepPlayer(this.state, cmd, this.bodies, this.colliders);
       this.prev = { x, y, z, h, lift };
       const moved = Math.hypot(this.state.x - x, this.state.z - z);
       if (moved > SNAP_DISTANCE) this.prev = { ...this.state };       // 重生

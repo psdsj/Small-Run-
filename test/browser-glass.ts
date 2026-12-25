@@ -32,8 +32,11 @@ await run(async () => {
     if (p === A) { await aim(p, 0, 2.5, 22); await sleep(150); await shot(p, '18-rooms-outside'); }
     if (p === A) { // 从转门口拍到门里
       await walkTo(p, side * 3, 17.4, 0.2); await aim(p, -3, 2.3, 19); await sleep(200); await shot(p, '23-turnstile');
-      await p.keyboard.down('w'); await sleep(550); await shot(p, '24-turnstile-inside'); await p.keyboard.up('w');
     }
+    await walkTo(p, side * 3, 17.4, 0.2); await aim(p, side * 3, 1.8, 18.45); await sleep(100);
+    await p.mouse.click(400, 300, { delay: 60 }); await sleep(120);
+    if (p === A) await shot(p, '24-turnstile-inside');
+    await p.waitForFunction('__game.session.views.get(__game.session.id).z > 19.2', { timeout: 3000 });
     await walkTo(p, side * 3, 19.8); await walkTo(p, side * 4.7, p === A ? 20.6 : 19.8, 0.2); await sleep(400);
     await grab(p, p === A ? 14 : 16);
     await walkTo(p, side * 0.7, 22, 0.2);

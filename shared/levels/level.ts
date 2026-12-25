@@ -7,7 +7,7 @@ export interface Zone { x: [number, number]; y: [number, number]; z: [number, nu
 export const inZone = (r: Zone, x: number, y: number, z: number) =>
   x >= r.x[0] && x < r.x[1] && y > r.y[0] && y < r.y[1] && z > r.z[0] && z < r.z[1];
 
-/** 转门：沿 Z 方向通过，进出都要卸下手里的东西。 */
+/** 转门：平时挡路，对着它按抓取键就到另一侧（沿 Z 方向）；进出都要卸下手里的东西。 */
 export interface Turnstile {
   x: number; z: number;
   hx: number; hz: number;  // 净宽、纵深的一半

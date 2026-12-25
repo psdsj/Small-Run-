@@ -1,7 +1,7 @@
 // 角色控制器。纯函数式的固定步长模拟：服务器用它做权威计算，客户端用它做预测和回放。
 // 不要在这里引入随机数、时钟或渲染相关的东西。
 import { spawnPoint } from '../world/island.ts';
-import { solidsNear, turnstiles } from '../world/map.ts';
+import { gates, solidsNear } from '../world/map.ts';
 import { probe } from '../world/solid.ts';
 import { terrainHeight, WATER, environmentAt } from '../world/terrain.ts';
 
@@ -33,6 +33,8 @@ const MAX_SLOPE = 1.2;         // 坡度（高/长）超过此值就走不上去
 const SLIDE_SPEED = 3;
 const STANCE_RATE = 4;         // 身高变化 m/s
 const PUSH_SPEED = 1.5;        // 玩家互相挤开的速度；小于步行速度，因此不会被人堵死
+const PROP_TOP = 0.1;          // 脚底不低于物品顶面这么多，才算在它上面；走路碰到小件是踢开，不会迈上去
+const PROP_FOOTING = 0.8;      // 离物品中心不超过半径的这个比例才站得住，再偏就滑下来
 
 /** [原版] 眼睛离脚底的高度：站 1.35、蹲 0.92、坐 0.84 */
 export const eyeHeight = (h: number) => (h > CROUCH_H
@@ -69,6 +71,41 @@ export interface PlayerState {
 /** 别的玩家在碰撞中只需要这些信息。 */
 export interface Body { id: number; x: number; y: number; z: number; h: number; ride: number; held: number; lift: number }
 
+/** 物品在碰撞中的样子：一律是球。 */
+export interface PropCollider { id: number; x: number; y: number; z: number; r: number; holder: number }
+
+/** 人与物品的接触：重叠多深，以及从人指向物品的法线。头顶是圆的，落在上面的东西会滚下去。没碰到或站在它上面时返回 null。 */
+export function touchProp(p: { x: number; y: number; z: number; h: number }, b: PropCollider) {
+  if (p.y >= b.y + b.r - PROP_TOP) return null;
+  const dx = b.x - p.x, dz = b.z - p.z, dy = Math.max(0, b.y - (p.y + p.h - RADIUS)), below = Math.max(0, p.y - b.y);
+  const d = Math.hypot(dx, dy, dz), gap = RADIUS + Math.sqrt(b.r * b.r - below * below) - d;
+  if (gap <= 0) return null;
+  return d > 1e-3 ? { gap, nx: dx / d, ny: dy / d, nz: dz / d } : { gap, nx: 1, ny: 0, nz: 0 };
+}
+
+/**
+ * 物品往某个方向是否推不动：后面顶着墙、人，或另一件推不动的物品。
+ * 只看位置、不看速度：客户端拿到的物品位置是旧的，推得动的一律不挡人，踢球时才不会被拉扯。
+ */
+function wedged(b: PropCollider, nx: number, nz: number, self: number, others: Map<number, Body>, props: readonly PropCollider[], depth = 0): boolean {
+  const reach = 0.05;
+  let x = b.x + nx * reach, z = b.z + nz * reach;
+  for (let pass = 0; pass < 2; pass++) for (const list of [solidsNear(x, z), gates]) for (const o of list) {
+    if (b.y <= o.y0 || b.y >= o.y1) continue;
+    const c = probe(o, x, z), push = b.r - c.dist;
+    if (push > 0 && b.y < c.top) { x += c.nx * push; z += c.nz * push; }
+  }
+  if ((x - b.x) * nx + (z - b.z) * nz < reach * 0.3) return true; // 能顺着墙滑开的不算
+  const ahead = (o: { x: number; z: number }) => (o.x - b.x) * nx + (o.z - b.z) * nz > 0.7 * Math.hypot(o.x - b.x, o.z - b.z);
+  const moved = { ...b, x, z };
+  for (const o of others.values()) if (o.id !== self && o.id !== b.holder && ahead(o) && touchProp(o, moved)) return true;
+  if (depth < 3) for (const o of props) {
+    if (o === b || o.holder || !ahead(o) || Math.hypot(o.x - x, o.y - b.y, o.z - z) >= o.r + b.r) continue;
+    if (wedged(o, nx, nz, self, others, props, depth + 1)) return true;
+  }
+  return false;
+}
+
 export function createState(id: number): PlayerState {
   const at = spawnPoint(id);
   return { id, ...at, airTop: at.y, daze: 0, vx: 0, vy: 0, vz: 0, h: STAND_H, grounded: true, ride: 0, held: 0, holding: 0, lift: 0, coyote: 0, jumpBuf: 0, jumpHeld: false };
@@ -90,7 +127,7 @@ export function slide(s: PlayerState, dx: number, dz: number) {
   s.x += dx; s.z += dz;
   for (let pass = 0; pass < 3; pass++) {
     let hit = false;
-    for (const o of solidsNear(s.x, s.z)) {
+    for (const list of [solidsNear(s.x, s.z), gates]) for (const o of list) {
       if (s.y + s.h <= o.y0 + 0.001 || s.y >= o.y1 - 0.001) continue;
       const c = probe(o, s.x, s.z);
       if (c.dist >= RADIUS || s.y >= c.top - STEP) continue;
@@ -113,17 +150,6 @@ export function ceiling(s: PlayerState) {
   return y;
 }
 
-/** 转门里靠右走：前进时把人横向带到中轴右侧，绕过中轴，进出的人也就各走一边。 */
-function turnstileLane(s: PlayerState) {
-  const speed = Math.abs(s.vz);
-  if (speed < 0.2) return 0;
-  const t = turnstiles.find((t) => Math.abs(s.x - t.x) <= t.hx + 0.2 && Math.abs(s.z - t.z) <= t.hz + 0.6 && s.y <= t.top);
-  if (!t) return 0;
-  const ahead = (t.z - s.z) * Math.sign(s.vz); // 已经绕过中轴就不再带
-  const off = t.x - Math.sign(s.vz) * 0.5 - s.x, most = ahead > -0.3 ? speed * 0.9 * DT : 0;
-  return Math.max(-most, Math.min(most, off));
-}
-
 /** 某处的上坡方向；坡不陡或在水下时返回 null。 */
 function steepAt(x: number, z: number) {
   const e = 0.25, gx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e), gz = (terrainHeight(x, z + e) - terrainHeight(x, z - e)) / (2 * e);
@@ -131,7 +157,7 @@ function steepAt(x: number, z: number) {
   return g > MAX_SLOPE && terrainHeight(x, z) > WATER - 0.5 ? { x: gx / g, z: gz / g } : null;
 }
 
-export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Body>) {
+export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Body>, props: readonly PropCollider[] = []) {
   s.daze = Math.max(0, s.daze - DT);
   if (s.daze) cmd = { ...cmd, mx: 0, mz: 0, buttons: Btn.Sit };
   const has = (b: number) => (cmd.buttons & b) !== 0, swimming = isSwimming(s);
@@ -190,7 +216,7 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     if (up > 0) { s.vx -= up * wall.x; s.vz -= up * wall.z; }
   }
   const down = sliding ? SLIDE_SPEED * DT : 0;
-  slide(s, s.vx * DT + turnstileLane(s) - (sliding?.x ?? 0) * down, s.vz * DT - (sliding?.z ?? 0) * down);
+  slide(s, s.vx * DT - (sliding?.x ?? 0) * down, s.vz * DT - (sliding?.z ?? 0) * down);
   const { x: center, edge } = environmentAt(s.x);
   s.x = Math.max(center - edge, Math.min(center + edge, s.x)); s.z = Math.max(-edge, Math.min(edge, s.z));
 
@@ -205,6 +231,22 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     if (d < 1e-3) { dx = s.id < o.id ? 1 : -1; dz = 0; d = 1; } // 完全重合：随便选个方向
     const push = Math.min(gap, PUSH_SPEED * DT) / d;
     slide(s, dx * push, dz * push);
+  }
+
+  // 物品：推得动的由服务器踢开（见 server/props.ts），推不动的挡住人；别人手里的慢慢把人挤开
+  for (const b of props) {
+    if (b.holder === s.id) continue;
+    const c = touchProp(s, b);
+    if (!c || c.ny) continue;
+    if (b.holder) {
+      if (isAbove(s, b.holder, others)) continue; // 踩在他头上的人不会被他举起的东西挤下去
+      const push = Math.min(c.gap, PUSH_SPEED * DT);
+      slide(s, -c.nx * push, -c.nz * push);
+    } else if (wedged(b, c.nx, c.nz, s.id, others, props)) {
+      const push = Math.min(c.gap, 0.1), vn = s.vx * c.nx + s.vz * c.nz;
+      if (vn > 0) { s.vx -= c.nx * vn; s.vz -= c.nz * vn; }
+      slide(s, -c.nx * push, -c.nz * push);
+    }
   }
 
   // 垂直方向
@@ -227,6 +269,11 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
       const top = o.y + o.h;
       if (o.id === s.id || top <= ground || prevY < top - HEAD_STEP) continue;
       if (Math.hypot(s.x - o.x, s.z - o.z) < HEAD_REACH && !isAbove(o, s.id, others)) { ground = top; ride = o.id; }
+    }
+    for (const b of props) {
+      const top = b.y + b.r;
+      if (b.holder || top <= ground || prevY < top - PROP_TOP) continue;
+      if (Math.hypot(s.x - b.x, s.z - b.z) < b.r * PROP_FOOTING) { ground = top; ride = 0; }
     }
     if (ground < WATER - FLOAT_DEPTH) { ground = WATER - FLOAT_DEPTH; ride = 0; } // 浮在水面
     // 走下坡或小台阶时贴地，而不是腾空

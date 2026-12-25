@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LONG_PRESS, pickTarget, WINDUP } from '../../shared/player/interact.ts';
+import { LONG_PRESS, pickTarget, pickTurnstile, WINDUP } from '../../shared/player/interact.ts';
 import { propSpawns, roomAt, solidsNear } from '../../shared/world/map.ts';
 import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
@@ -250,6 +250,7 @@ function onMessage(msg: ServerMsg) {
     }));
   } else if (msg.t === 'rtc') void voice.receive(msg.from, msg.data as never);
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
+  else if (msg.t === 'spin') turnstiles.spin(msg.door);
   else if (msg.t === 's') session?.onSnapshot(msg);
   else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
 }
@@ -387,10 +388,11 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     const night = setTime(DEV_TOOLS ? viewTime!(session.day) : session.day);
     syncAvatars(session.views, dt, night);
     for (const l of levels) l.update(dt, night);
-    turnstiles.update(session.views.values(), dt);
+    turnstiles.update(dt);
     props.update(session.props);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
-    $('crosshair').classList.toggle('target', !me.holding && pickTarget({ ...me, id: session.id }, input.yaw, input.pitch, others, session.props.values()) !== 0);
+    $('crosshair').classList.toggle('target', (!me.holding && pickTarget({ ...me, id: session.id }, input.yaw, input.pitch, others, session.props.values()) !== 0)
+      || (!me.held && pickTurnstile(me, input.yaw, input.pitch) >= 0));
     placeCamera(me, dt);
     updateVoice(me);
     updateWindup(me, dt);
@@ -426,4 +428,4 @@ function clearView(id: number) {
   }
   return clear / 81;
 }
-if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, levels, clearView, renderer, draw: post.render, scene, follow, setTime, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, levels, turnstiles, clearView, renderer, draw: post.render, scene, follow, setTime, get quality() { return quality; } } });

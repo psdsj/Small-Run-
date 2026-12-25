@@ -46,6 +46,9 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 #places [aria-current="true"] { background: var(--ink); color: var(--paper); }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
+/* 透过直筒透镜看：筒外全黑，筒口一圈内壁。--open 从 1（全开）到 0（举到位） */
+#lens { --r: calc(42vmin + var(--open) * 80vmax); position: absolute; inset: 0; background: radial-gradient(circle, transparent calc(var(--r) - 4vmin), #0b1a1c99 calc(var(--r) - 1px), #24413f var(--r) calc(var(--r) + 1vmin), #0a0f12 calc(var(--r) + 5vmin)); }
+#lens[hidden] { display: none; }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px #0005; }
 /* 白圈内外都有深色边：雪地、白广场和同色的球上都看得清 */
 #crosshair.target { width: 40px; height: 40px; margin: -20px; background: radial-gradient(circle, var(--accent) 4px, #fff 5px 6px, transparent 7px); border: 5px solid #fff; box-shadow: 0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink); animation: target .15s ease-out; }

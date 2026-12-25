@@ -2,6 +2,7 @@
 import { packCommand, type ServerMsg, type WireProp, type WireCommand, type WirePlayer } from '../../../shared/protocol.ts';
 import { propSpawns } from '../../../shared/world/map.ts';
 import type { PropKind } from '../../../shared/world/props.ts';
+import { lensAtEye } from '../world/lens.ts';
 import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
 import { carryPoint } from '../../../shared/player/interact.ts';
 import { type Body, Btn, CROUCH_H, type Command, createState, DT, type PlayerState, type PropCollider, stepPlayer } from '../../../shared/player/sim.ts';
@@ -188,7 +189,9 @@ export class Session {
       const wiping = carrier && kind === 'cloth' ? touching(carrier) : null;
       if (carrier) pos.x = stopAtGlass(carrier, pos.x, kind === 'cloth' ? 0.05 : r);
       if (wiping) Object.assign(pos, { x: stopAtGlass(carrier!, wiping.x, 0.05), y: wiping.y, z: wiping.z });
-      const frame = `${holder}${wiping ? 'w' : ''}`; // 位置的参照变了就抹平接缝
+      const raised = carrier && lensAtEye(carrier, kind);
+      if (raised) Object.assign(pos, raised, { x: stopAtGlass(carrier, raised.x, r) });
+      const frame = `${holder}${wiping || raised ? 'w' : ''}`; // 位置的参照变了就抹平接缝
       let entry = this.propSmooth.get(id);
       if (!entry) this.propSmooth.set(id, entry = { smooth: new Smoother(), frame });
       if (entry.frame !== frame && old) { entry.smooth.x = entry.smooth.y = entry.smooth.z = 0; entry.smooth.add(old, pos); }

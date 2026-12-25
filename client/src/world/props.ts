@@ -7,14 +7,15 @@ import type { PropView } from '../net/session.ts';
 import { lighting } from './lighting.ts';
 
 /** 双手捧着小件时，手心离中线多远，按下面画的外形宽度定；球按半径算，不在这里 */
-export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.105, kettle: 0.16, ice: 0.145, cloth: 0.13, tile: 0.165 };
+export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.105, kettle: 0.16, ice: 0.145, cloth: 0.13, tile: 0.165, lens: 0.075 };
 
-interface Item { root: THREE.Object3D; last: THREE.Vector3 | null; puffs?: THREE.Sprite[]; glow?: THREE.MeshLambertMaterial; lamp?: THREE.SpotLight }
+interface Item { root: THREE.Object3D; last: THREE.Vector3 | null; puffs?: THREE.Sprite[]; glow?: THREE.MeshLambertMaterial; lamp?: THREE.SpotLight; hint?: { face: THREE.MeshLambertMaterial; symbol: THREE.Texture } }
 
 /** 画可抓取的物品。滚动角度由位移推导，不经过网络。 */
 export class Props {
   private items: Item[];
   private scene: THREE.Scene;
+  private blank: THREE.Texture;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
@@ -37,6 +38,7 @@ export class Props {
       scene.add(s);
       return s;
     });
+    const blank = this.blank = symbolTexture(null, '#26303a', '#f4efe6');
     this.items = propSpawns.map(({ kind, r, color, symbol }) => {
       const root = new THREE.Group(), main = new THREE.MeshLambertMaterial({ color });
       if (kind === 'ball') {
@@ -58,11 +60,20 @@ export class Props {
         part(root, new THREE.BoxGeometry(0.12, 0.1, 0.12).rotateY(-0.5), ice, 0.01, 0.08, 0.01);
         return { root, last: null, puffs: puffs('#d3f0ff') };
       }
-      if (kind === 'tile') { // 两面都有图案，且都是正的：拿的人和对面的人看到的一样
-        const face = new THREE.MeshLambertMaterial({ map: symbolTexture(symbol ?? null, '#26303a', '#f4efe6') }), size = TILE_SIZE - 0.04;
+      if (kind === 'tile') { // 平时两面空白，透过透镜才有图案。两面都是正的：从哪边看都一样
+        const face = new THREE.MeshLambertMaterial({ map: blank }), size = TILE_SIZE - 0.04;
         part(root, new THREE.BoxGeometry(TILE_SIZE, TILE_SIZE, 0.05), main);
         part(root, new THREE.PlaneGeometry(size, size), face, 0, 0, 0.0265);
         part(root, new THREE.PlaneGeometry(size, size).rotateY(Math.PI), face, 0, 0, -0.0265);
+        return { root, last: null, hint: { face, symbol: symbolTexture(symbol ?? null, '#26303a', '#f4efe6') } };
+      }
+      if (kind === 'lens') { // 上下一样粗的直筒，两头是玻璃
+        const glass = new THREE.MeshLambertMaterial({ color: '#bfe9ff', emissive: '#5fb4e6', emissiveIntensity: 0.3 });
+        part(root, new THREE.CylinderGeometry(0.065, 0.065, 0.28, 24).rotateX(Math.PI / 2), main);
+        for (const s of [-1, 1]) {
+          part(root, new THREE.CylinderGeometry(0.072, 0.072, 0.03, 24).rotateX(Math.PI / 2), dark, 0, 0, s * 0.13);
+          part(root, new THREE.CircleGeometry(0.056, 24).rotateY(s < 0 ? Math.PI : 0), glass, 0, 0, s * 0.147);
+        }
         return { root, last: null };
       }
       if (kind === 'cloth') { // 随手团起来的一块布
@@ -96,8 +107,11 @@ export class Props {
     });
   }
 
-  update(views: Map<number, PropView>) {
+  /** seeing：正透过透镜看，图案牌显出图案。hidden：不画的物品（自己举在眼前的透镜），0 = 没有 */
+  update(views: Map<number, PropView>, seeing: boolean, hidden: number) {
     this.items.forEach((item, i) => {
+      if (item.hint) item.hint.face.map = seeing ? item.hint.symbol : this.blank;
+      item.root.visible = i + 1 !== hidden;
       const v = views.get(i + 1), { root, lamp, glow } = item;
       if (!v) { if (lamp) { root.position.y = -1000; lamp.intensity = 0; lamp.shadow.autoUpdate = false; } else root.removeFromParent(); item.last = null; for (const s of item.puffs ?? []) s.visible = false; return; }
       if (!root.parent) this.scene.add(root);
@@ -112,7 +126,7 @@ export class Props {
       });
       if (glow) glow.emissiveIntensity = v.on ? 1.6 : 0;
       if (lamp) { lamp.intensity = v.on ? lighting.torch : 0; lamp.shadow.autoUpdate = v.on; }
-      if (v.kind !== 'ball') root.rotation.set(v.holder && (v.kind === 'torch' || v.kind === 'radio') ? v.pitch : 0, v.yaw, 0, 'YXZ');
+      if (v.kind !== 'ball') root.rotation.set(v.holder && (v.kind === 'torch' || v.kind === 'radio' || v.kind === 'lens') ? v.pitch : 0, v.yaw, 0, 'YXZ');
       else if (item.last && !v.holder) {
         const dx = v.x - item.last.x, dz = v.z - item.last.z, d = Math.hypot(dx, dz);
         if (d > 1e-4 && d < 1) root.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz / d, 0, -dx / d), d / v.r));

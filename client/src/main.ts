@@ -9,6 +9,7 @@ import { DEV_TOOLS } from '../../shared/flags.ts';
 import { createDevTools } from './dev-tools.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
+import { Lens } from './world/lens.ts';
 import { GRIP, Props } from './world/props.ts';
 import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
@@ -69,6 +70,7 @@ let fps = 60;
 let net: Net | null = null, session: Session | null = null, roster: RosterEntry[] = [];
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
 const props = new Props(scene), turnstiles = new Turnstiles(scene);
+const lens = new Lens(camera, $('hud'));
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
 const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), tuning: dev?.tuning ?? null });
 let tunable = false;
@@ -178,7 +180,7 @@ function toLobby(error = '') {
   net = null; session = null; roster = []; here = null;
   for (const a of avatars.values()) a.avatar.dispose();
   avatars.clear();
-  props.update(new Map());
+  props.update(new Map(), false, 0);
   voice.stop();
   input.stop();
   settings.close();
@@ -260,11 +262,11 @@ addEventListener('beforeunload', (e) => { if (session) e.preventDefault(); });
 announcePage();
 
 // ---------- 主循环 ----------
-const NOTHING = { r: 0, grip: 0, cloth: false };
+const NOTHING = { r: 0, grip: 0, cloth: false, lens: false };
 function heldBy(v: View) {
   if (v.holding >= 0) return NOTHING;
   const { r, kind } = propSpawns[-v.holding - 1];
-  return { r, grip: kind === 'ball' ? 0 : GRIP[kind], cloth: kind === 'cloth' };
+  return { r, grip: kind === 'ball' ? 0 : GRIP[kind], cloth: kind === 'cloth', lens: kind === 'lens' };
 }
 function updateVoice(me: View) {
   const s = session!, here = roomAt(me.x, me.y, me.z), sameRoom = (p: { x: number; y: number; z: number }) => roomAt(p.x, p.y, p.z) === here;
@@ -337,7 +339,7 @@ function syncAvatars(views: Map<number, View>, dt: number, night: number) {
       scene.add(a.avatar.root);
     }
     const self = id === session!.id;
-    a.avatar.update(view, dt, self && !thirdPerson ? camera : null,
+    a.avatar.update(view, dt, self && (!thirdPerson || lens.raised) ? camera : null, self && lens.raised,
       heldBy(view),
       self ? voice.myLevel : voice.level(id), night, under.get(id) ?? null, loaded.has(id));
   }
@@ -352,7 +354,7 @@ function placeCamera(v: View, dt: number) {
   camera.rotation.set(pitch, yaw, 0, 'YXZ');
   camera.getWorldDirection(look);
   eye.set(v.x, v.y + eyeHeight(v.h), v.z);
-  if (!thirdPerson) { camera.position.copy(eye); return; }
+  if (!thirdPerson || lens.raised) { camera.position.copy(eye); return; }
   eye.y += input.orbit ? -0.35 : 0.25; // 环绕时对准身体，否则从头顶上方越过去
   let d = 0;
   while (d < zoom && !blocked(camera.position.copy(eye).addScaledVector(look, -d - 0.15))) d += 0.15;
@@ -386,10 +388,11 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
   if (session && me) {
     noticePlace(me.x);
     const night = setTime(DEV_TOOLS ? viewTime!(session.day) : session.day);
+    lens.update(!input.orbit && heldBy(me).lens && !!(me.buttons & Btn.Use), dt);
     syncAvatars(session.views, dt, night);
     for (const l of levels) l.update(dt, night);
     turnstiles.update(dt);
-    props.update(session.props);
+    props.update(session.props, lens.seeing, lens.raised ? -me.holding : 0);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
     const eye = { ...me, id: session.id, yaw: input.yaw, pitch: input.pitch }, held = me.holding < 0 ? session.props.get(-me.holding)?.kind ?? null : null;
     $('crosshair').classList.toggle('target', levels.some((l) => l.canUse(eye, held))
@@ -402,6 +405,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     for (const [id, a] of avatars) a.avatar.showTag(camera.position, id === session.id);
     follow(me, camera);
   } else {
+    lens.update(false, dt);
     idle += dt * 0.05;
     setTime(0.25);
     camera.position.set(Math.sin(idle) * 34, 15, Math.cos(idle) * 34);
@@ -430,4 +434,4 @@ function clearView(id: number) {
   }
   return clear / 81;
 }
-if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, levels, turnstiles, clearView, renderer, draw: post.render, scene, follow, setTime, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, lens, levels, turnstiles, clearView, renderer, draw: post.render, scene, follow, setTime, get quality() { return quality; } } });

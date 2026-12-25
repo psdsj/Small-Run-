@@ -110,7 +110,27 @@ test('完整流程：提交后先弹 4 个表情再出结果；答错能改，�
   g.press(); assert.equal(puzzle.state, 'solved', '完成后拿走牌、再按按钮都不作废');
   g.tap(1, Btn.Drop); g.run(0.5);
   g.put(1, 1, 0); g.run(0.5); assert.equal(puzzle.state, 'open'); assert.deepEqual(puzzle.slots, [0, 0, 0, 0, 0]);
-  for (const [i, t] of g.tiles.entries()) assert.ok(Math.hypot(t.x - TILES[i].x, t.z - TILES[i].z) < 0.05, `牌 ${i} 没回架子`);
+  for (const [i, t] of g.tiles.entries()) assert.ok(Math.hypot(t.x - t.spawn.x, t.z - t.spawn.z) < 0.05, `牌 ${i} 没回架子`);
+});
+
+test('架子上的牌：每间房、每局都打乱，一格一块，不影响别的房间', () => {
+  const order = (g: ReturnType<typeof setup>) => g.tiles.map((t) => t.spawn.x), spots = TILES.map((t) => t.x), seen = new Set<string>();
+  for (let i = 0; i < 12; i++) {
+    const g = setup(); seen.add(order(g).join());
+    assert.deepEqual(order(g).sort((a, b) => a - b), spots);
+    for (const t of g.tiles) assert.ok(Math.abs(t.x - t.spawn.x) < 0.05);
+  }
+  assert.ok(seen.size > 8); assert.deepEqual(TILES.map((t) => t.x), spots);
+  const g = setup(), before = order(g); g.puzzle.state = 'solved'; g.put(0, 0, 0); g.put(1, 1, 0); g.run(0.2);
+  assert.notDeepEqual(order(g), before);
+});
+
+test('透镜在 B 房，拿得起来；拿着它左键不会放进槽', () => {
+  const g = setup(), b = g.inner.props.find((p) => p.spawn.kind === 'lens')!;
+  assert.ok(b.x > 0 && inside(b)); assert.equal(b.id, g.inner.props.length, '新物品加在末尾');
+  g.put(1, b.x + 0.7, b.z + 0.5); g.look(b); g.tap(1, Btn.Use); assert.equal(g.state(1).holding, -b.id);
+  g.put(1, 5.62, SLOTS[2].z); g.look(SLOTS[2]); g.tap(1, Btn.Use);
+  assert.equal(g.state(1).holding, -b.id); assert.deepEqual(g.puzzle.slots, [0, 0, 0, 0, 0]);
 });
 
 test('没放满就提交算错，过一会儿恢复；判定以按下那一刻为准', () => {
@@ -156,7 +176,7 @@ test('准星：槽只在拿着牌时亮，按钮在判定时不亮，隔着玻�
 
 test('房间扩大后没有压到别的东西，道具都在屋里且不会自己滑落', () => {
   const g = setup(); g.run(2);
-  for (const b of g.inner.props.filter((p) => ['kettle', 'cloth', 'ice', 'tile'].includes(p.spawn.kind))) {
+  for (const b of g.inner.props.filter((p) => ['kettle', 'cloth', 'ice', 'tile', 'lens'].includes(p.spawn.kind))) {
     assert.ok(inside(b) && Math.hypot(b.x - b.spawn.x, b.y - b.spawn.y!, b.z - b.spawn.z) < 0.05, `${b.spawn.kind} ${b.id}`);
   }
   for (const s of solids) if (s.tree || s.rock) assert.ok(Math.abs(s.x) - s.hx > 7 || s.z + s.hx < DOOR.z - 1 || s.z - s.hx > 26, `${s.x} ${s.z}`);

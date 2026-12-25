@@ -5,6 +5,7 @@ import { probe } from '../../../shared/world/solid.ts';
 import { terrainHeight, WATER } from '../../../shared/world/terrain.ts';
 import { Btn, CROUCH_H, DAZE_FALL, DAZE_TIME, eyeHeight, isSwimming, STAND_H } from '../../../shared/player/sim.ts';
 import * as P from './poses.ts';
+import { lensAtEye } from '../world/lens.ts';
 import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
 import { isSitting, type View } from '../net/session.ts';
 
@@ -106,7 +107,7 @@ function label(name: string) {
 }
 
 /** grip：捧小件时手心离中线多远；球和空手为 0 */
-interface Held { r: number; grip: number; cloth: boolean }
+interface Held { r: number; grip: number; cloth: boolean; lens: boolean }
 
 /** 身旁某处脚下的高度，只算不高于自己的 */
 function groundAt(v: View, dx: number, dz: number) {
@@ -202,7 +203,7 @@ export class Avatar {
    * firstPerson：第一人称时的镜头，否则为 null。这时完整的身体只留影子，改画给自己看的那一套；举起的手要按画面边缘来摆。
    * under：脚下踩着的人；loaded：头上有人（这时不颠，否则头脚会脱开）
    */
-  update(v: View, dt: number, firstPerson: THREE.PerspectiveCamera | null, held: Held, voice: number, night: number, under: { id: number; x: number; z: number } | null, loaded: boolean) {
+  update(v: View, dt: number, firstPerson: THREE.PerspectiveCamera | null, hideHands: boolean, held: Held, voice: number, night: number, under: { id: number; x: number; z: number } | null, loaded: boolean) {
     // 动画完全由显示位置推导，网络上不需要同步动画状态
     const { mix } = this, base = under?.id ?? 0, ax = v.x - (under?.x ?? 0), az = v.z - (under?.z ?? 0); // 踩着人时只算相对移动
     if (this.last && dt > 0 && this.last.base === base) {
@@ -286,7 +287,7 @@ export class Avatar {
     this.head.rotation.set(v.pitch * (v.pitch > 0 ? 0.8 : 0.7), twist, -pose[P.ROLL] * DEG, 'YXZ');
     for (const m of this.bodyMats) m.colorWrite = m.depthWrite = !firstPerson;
     this.tag.position.y = eyeHeight(v.h) + 0.45;
-    this.near.root.visible = !!firstPerson;
+    this.near.root.visible = !!firstPerson && !hideHands;
     for (const rig of firstPerson ? [this.body, this.near] : [this.body]) this.poseRig(rig, v, dt, held, twist, pose, follow, wind, firstPerson);
   }
 
@@ -310,6 +311,10 @@ export class Avatar {
       if (follow) {
         goal.set(side * follow[2] / 100, follow[3] / 100 + v.h - STAND_H, -follow[4] / 100);
         elbow.set(side * 0.33, follow[5] / 100 + v.h - STAND_H, -follow[6] / 100);
+      } else if (held.lens && v.buttons & Btn.Use) { // 双手把镜筒举到眼前
+        const at = lensAtEye(v, 'lens')!;
+        goal.set(at.x - v.x, at.y - v.y - 0.02, at.z - v.z).applyAxisAngle(UP, -this.root.rotation.y).add(v3(side * held.grip, 0, 0).applyAxisAngle(UP, twist));
+        elbow.set(side * 0.4, chest.y + 0.02, -0.08).applyAxisAngle(UP, twist);
       } else if (held.grip) {
         const at = carryPoint(carrier, holdRadius, true);
         goal.set(side * held.grip, at.y - 0.03, at.z + 0.03).applyAxisAngle(UP, twist);

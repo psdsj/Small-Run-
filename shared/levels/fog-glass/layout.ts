@@ -43,7 +43,7 @@ for (const { side, accent } of ROOMS) {
   add('cyl', x, DOOR.z, G, DOOR.top, 0.05, 0.05, WHITE);
 }
 // 放道具的台子
-const STAND = G + 0.85, stands = { kettle: [-5.4, 20.6], cloth: [-5.4, 23.4], ice: [5.5, 19.7] } as const;
+const STAND = G + 0.85, stands = { kettle: [-5.4, 20.6], cloth: [-5.4, 23.4], ice: [5.5, 19.7], lens: [1, 20.1] } as const;
 for (const [x, z] of Object.values(stands)) add('cyl', x, z, G, STAND, 0.28, 0.28, x < 0 ? RED : BLUE);
 
 // ---------- 谜题 ----------
@@ -63,7 +63,7 @@ export const DISPLAY = { x: 6.42, y: G + 1.85, z: MID, w: 0.9, h: 0.6 };
 export const BUTTON = { x: 6.42, y: G + 1.6, z: MID + 0.75, r: 0.08 };
 // 和屏幕一样，外壳嵌到墙的中线
 for (const [{ x, y, z }, hw, hh] of [[DISPLAY, DISPLAY.w / 2 + 0.04, DISPLAY.h / 2 + 0.04], [BUTTON, 0.13, 0.13]] as const) add('box', (x + END) / 2, z, y - hh, y + hh, (END - x) / 2, hw, '#26303a');
-/** 图案牌：排在 B 房南墙的架子上 */
+/** 图案牌：排在 B 房南墙的架子上。这里的位置只是初始值，开局和每次重来时服务器会打乱 */
 export const TILES = SYMBOLS.map((_, i): PropSpawn => ({ kind: 'tile', x: 1.2 + i * 0.5, y: DESK + TILE_R, z: 25.1, r: TILE_R, color: PALETTE.yellow, symbol: i }));
 add('box', 3.2, 25.125, G, DESK, 2.4, 0.275, BLUE);
 
@@ -80,5 +80,6 @@ export const fogGlass: LevelLayout = {
     { kind: 'cloth', x: stands.cloth[0], z: stands.cloth[1], r: 0.1, color: '#f2c14e', y: STAND + 0.1 },
     { kind: 'ice', x: stands.ice[0], z: stands.ice[1], r: 0.14, color: '#bfe9ff', y: STAND + 0.14 },
     ...TILES,
+    { kind: 'lens', x: stands.lens[0], z: stands.lens[1], r: 0.11, color: PALETTE.teal, y: STAND + 0.11 },
   ],
 };

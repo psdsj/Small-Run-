@@ -48,7 +48,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 1. `shared/world/props.ts`：`PropKind` 加一项。
 2. 摆放：属于关卡的写进它的 `layout.ts`，其余写进 `shared/world/island.ts` 的 `islandProps`。物品按数组顺序编号，小岛在前、关卡在后，所以往小岛加物品会让关卡物品的编号顺延；两端一起更新就没有影响，但不要在别处写死编号。
 3. `client/src/world/props.ts`：外观。**没有写外观的种类会被画成对讲机。**
-4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `use` 或 `step`，并在 `canUse` 里点亮准星。用法不给提示，效果要能从画面或声音看出来。
+4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `use` 或 `step`，并在 `canUse` 里点亮准星。只影响自己画面的（如直筒透镜）写在 `client/src/world/`。用法不给提示，效果要能从画面或声音看出来。
 
 所有物品都用双手拿、双手举过头顶。球以外的捧得高一些，两手的间距写在 `client/src/world/props.ts` 的 `GRIP`；落地后很快停下。
 

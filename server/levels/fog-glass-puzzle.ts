@@ -1,6 +1,6 @@
 // 「起雾的玻璃」的谜题：出题、放牌、提交、把牌固定在槽里、同步状态。规则见 shared/levels/fog-glass/puzzle.ts。
 import { randomInt } from 'node:crypto';
-import { ROOM_ZONES, SCREENS } from '../../shared/levels/fog-glass/layout.ts';
+import { ROOM_ZONES, SCREENS, TILES } from '../../shared/levels/fog-glass/layout.ts';
 import { aimAt, Puzzle } from '../../shared/levels/fog-glass/puzzle.ts';
 import { SYMBOLS } from '../../shared/levels/fog-glass/symbols.ts';
 import { inZone } from '../../shared/levels/level.ts';
@@ -15,7 +15,7 @@ function draw() {
   return SCREENS.map(() => pool.splice(randomInt(pool.length), 1)[0]);
 }
 
-/** 放回架子上原来的位置 */
+/** 放回架子上自己的位置 */
 const putBack = (b: LiveProp) => { Object.assign(b, { x: b.spawn.x, y: b.spawn.y, z: b.spawn.z, vx: 0, vy: 0, vz: 0, yaw: 0, asleep: false }); };
 
 export class PuzzleRun {
@@ -24,7 +24,19 @@ export class PuzzleRun {
   private where = new Map<number, number>(); // 各玩家在哪间：0 = A，1 = B，-1 = 不在
   private host: LevelHost;
 
-  constructor(host: LevelHost) { this.host = host; }
+  constructor(host: LevelHost) { this.host = host; this.shuffle(); }
+
+  private get tiles() { return this.host.props.filter((b) => b.spawn.kind === 'tile'); }
+
+  /** 牌在架子上的位置重新打乱。不打乱的话，看过一次就能记住哪块是哪种，用不着透镜了 */
+  private shuffle() {
+    const spots = [...TILES];
+    for (const b of this.tiles) {
+      const [{ x, y, z }] = spots.splice(randomInt(spots.length), 1);
+      b.spawn = { ...b.spawn, x, y, z }; // 换新对象：原来的由所有房间共用
+      if (!b.holder) putBack(b);
+    }
+  }
 
   private get message(): LevelServerMsg {
     const { question, slots, state, face } = this.puzzle;
@@ -49,10 +61,7 @@ export class PuzzleRun {
 
   tick() {
     const { puzzle, host } = this, where = [...this.where.values()];
-    const tiles = host.props.filter((b) => b.spawn.kind === 'tile');
-    if (puzzle.visit(where.includes(0), where.includes(1), draw)) {
-      for (const b of tiles) if (!b.holder) putBack(b);
-    }
+    if (puzzle.visit(where.includes(0), where.includes(1), draw)) this.shuffle();
     puzzle.step();
     for (const at of puzzle.sync((id) => host.props[id - 1].holder)) {
       Object.assign(host.props[at.id - 1], { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, yaw: Math.PI / 2, asleep: true });

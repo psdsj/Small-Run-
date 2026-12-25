@@ -78,9 +78,12 @@ await run(async () => {
   // 谜题：A 抬头看题目，B 按题目从架子上取牌放进槽里
   await walkTo(A, -2, 22, 0.2); await aim(A, -0.2, 3.88, 22); await sleep(200); await shot(A, '26-question');
   await walkTo(B, 3.2, 23.2, 0.2); await aim(B, 3.2, 2, 25.1); await sleep(200); await shot(B, '27-tiles');
+  await walkTo(B, 1.7, 20.8, 0.15); await grab(B, 26); await walkTo(B, 3.2, 23.2, 0.2); await aim(B, 3.2, 2, 25.1);
+  await B.mouse.down(); await sleep(500); assert.equal(await ev(B, '__game.lens.seeing'), true); await shot(B, '27-lens');
+  await B.mouse.up(); await sleep(400); assert.equal(await ev(B, '__game.lens.raised'), false); await putDown(B);
   const question = await ev<number[]>(A, '__game.levels[0].puzzle.msg.question');
   for (const [i, symbol] of question.entries()) {
-    const x = 1.2 + symbol * 0.5, z = 22 + (i - 2) * 0.52;
+    const x = await ev<number>(B, `__game.session.props.get(${17 + symbol}).x`), z = 22 + (i - 2) * 0.52;
     await walkTo(B, x, 24.4, 0.15); await grab(B, 17 + symbol);
     await walkTo(B, 4.6, 23.2, 0.3); await walkTo(B, 5.2, z, 0.12); await walkTo(B, 5.62, z, 0.12);
     await aim(B, 6.2, 2.05, z); await sleep(200);

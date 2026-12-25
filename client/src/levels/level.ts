@@ -1,5 +1,7 @@
 // 主循环与关卡画面之间的接口。
 import type * as THREE from 'three';
+import type { PropKind } from '../../../shared/world/props.ts';
+import type { View } from '../net/session.ts';
 import type { LevelClientMsg, LevelServerMsg } from '../../../shared/protocol.ts';
 
 export interface LevelContext {
@@ -12,6 +14,8 @@ export interface LevelContext {
 export interface LevelView {
   /** 收到关卡消息；不属于本关的直接忽略 */
   receive(msg: LevelServerMsg): void;
+  /** 准星指着的地方能不能用左键互动，能就点亮准星。held：手里的物品。抓取由主循环判断，不用管 */
+  canUse(me: View, held: PropKind | null): boolean;
   /** 每帧一次。night：夜晚的程度，0–1 */
   update(dt: number, night: number): void;
 }

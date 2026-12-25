@@ -391,7 +391,9 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     turnstiles.update(dt);
     props.update(session.props);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
-    $('crosshair').classList.toggle('target', (!me.holding && pickTarget({ ...me, id: session.id }, input.yaw, input.pitch, others, session.props.values()) !== 0)
+    const eye = { ...me, id: session.id, yaw: input.yaw, pitch: input.pitch }, held = me.holding < 0 ? session.props.get(-me.holding)?.kind ?? null : null;
+    $('crosshair').classList.toggle('target', levels.some((l) => l.canUse(eye, held))
+      || (!me.holding && pickTarget(eye, eye.yaw, eye.pitch, others, session.props.values()) !== 0)
       || (!me.held && pickTurnstile(me, input.yaw, input.pitch) >= 0));
     placeCamera(me, dt);
     updateVoice(me);

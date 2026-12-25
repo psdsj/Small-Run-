@@ -32,6 +32,8 @@ export class FogGlassRun implements LevelRun {
 
   forget(id: number) { this.touches.delete(id); this.quiz.forget(id); }
 
+  use(p: { id: number; state: PlayerState }, cmd: Command) { return this.quiz.use(p, cmd); }
+
   /** 空手按住左键书写，拿着布则擦拭。 */
   step(p: { id: number; state: PlayerState }, cmd: Command) {
     this.quiz.step(p.state, p.id);

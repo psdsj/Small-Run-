@@ -10,5 +10,5 @@ export type FogGlassServerMsg =
   | { t: 'pane'; ink: string }                                                 // 进房间时：玻璃上已有的笔迹
   | { t: 'film'; film: string; ready: boolean; hot: boolean; cold: boolean; hold: number } // 起雾的程度，变化时 10Hz
   | { t: 'config'; config: GlassConfig }                                       // 当前的参数
-  | { t: 'puzzle'; question: number[] | null; filled: boolean[]; state: PuzzleState } // 谜题，变化时发送
+  | { t: 'puzzle'; question: number[] | null; filled: boolean[]; state: PuzzleState; face: number } // 谜题，变化时发送。face：出结果前正在显示第几个表情
   | { t: 'ink'; s: Stroke[] };                                                 // 新的笔画与擦拭

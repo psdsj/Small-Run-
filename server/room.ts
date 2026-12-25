@@ -275,6 +275,7 @@ export class Room {
     if (pressed(Btn.Use) && (!p.bot || p.bot.grabs || s.holding)) {
       const door = s.held ? -1 : pickTurnstile(s, cmd.yaw, cmd.pitch);
       if (door >= 0) this.passTurnstile(p, door); // 先于抓取：抓取的准星有容差，会误抓到头上或旁边的人
+      else if (this.levels.some((l) => l.use(p, cmd))) { /* 关卡的机关已经处理 */ }
       else if (s.holding < 0) this.useTool(p);
       else if (!s.holding) this.grab(p, pickTarget(s, cmd.yaw, cmd.pitch, this.world.values(), this.props));
     }

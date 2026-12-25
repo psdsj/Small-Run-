@@ -1,12 +1,15 @@
 // 「起雾的玻璃」的画面：雾、水珠、笔迹和屋里的灯。数据来自服务器，规则见 server/levels/fog-glass.ts。
 import * as THREE from 'three';
-import { FILM_H, FILM_W, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../../../shared/levels/fog-glass/pane.ts';
+import { FILM_H, FILM_W, glassHit, INK_H, INK_W, Pane, unpackFilm, unpackInk } from '../../../../shared/levels/fog-glass/pane.ts';
 import { DEV_TOOLS } from '../../../../shared/flags.ts';
 import type { LevelContext, LevelView } from '../level.ts';
 import { PuzzleView } from './puzzle-view.ts';
 import { createTuningPanel, tuning } from './tuning.ts';
 import { lighting } from '../../world/lighting.ts';
 import { GLASS, ROOF, ROOMS } from '../../../../shared/levels/fog-glass/layout.ts';
+import { eyeHeight } from '../../../../shared/player/sim.ts';
+import type { PropKind } from '../../../../shared/world/props.ts';
+import type { View } from '../../net/session.ts';
 import type { LevelServerMsg } from '../../../../shared/protocol.ts';
 
 const vertexShader = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
@@ -85,6 +88,13 @@ export class FogGlassView implements LevelView {
     this.ink.needsUpdate = true;
   }
 
+  canUse(me: View, held: PropKind | null) {
+    if (this.puzzle.canUse(me, held)) return true;
+    if (me.holding && held !== 'cloth') return false;
+    const hit = glassHit({ x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, me.yaw, me.pitch, tuning.touchReach);
+    return !!hit && (held === 'cloth' || this.pane.canWrite(hit.u, hit.v));
+  }
+
   update(dt: number, night: number) {
     const { film } = this.pane, out = this.film.image.data as Uint8Array, k = 1 - Math.exp(-10 * dt);
     for (let i = 0; i < film.length; i++) out[i] = 255 * (film[i] += (this.goal[i] - film[i]) * k);
@@ -92,7 +102,7 @@ export class FogGlassView implements LevelView {
     this.material.uniforms.light.value = 1 - 0.35 * night;
     this.material.uniforms.opacity.value = tuning.fogOpacity;
     for (const lamp of this.lamps) lamp.intensity = lighting.roomLamp;
-    this.puzzle.update();
+    this.puzzle.update(dt);
     if (DEV_TOOLS) this.panel?.show(this.status);
   }
 

@@ -58,6 +58,11 @@ const DESK = G + 0.9, TILE_R = TILE_SIZE / 2;
 /** 答案槽：在 B 房东墙的台子上，面对它时从左到右是 +Z。坐标是牌放好后的中心，front 为台子的正面 */
 export const SLOTS = [-2, -1, 0, 1, 2].map((i) => ({ x: 6.2, y: DESK + TILE_R, z: MID + i * 0.52, front: 5.95 }));
 add('box', 6.225, MID, G, DESK, 0.275, 1.4, BLUE);
+/** 结果显示器和提交按钮：在槽上方的东墙上，朝 -X。x 为外壳表面 */
+export const DISPLAY = { x: 6.42, y: G + 1.85, z: MID, w: 0.9, h: 0.6 };
+export const BUTTON = { x: 6.42, y: G + 1.6, z: MID + 0.75, r: 0.08 };
+// 和屏幕一样，外壳嵌到墙的中线
+for (const [{ x, y, z }, hw, hh] of [[DISPLAY, DISPLAY.w / 2 + 0.04, DISPLAY.h / 2 + 0.04], [BUTTON, 0.13, 0.13]] as const) add('box', (x + END) / 2, z, y - hh, y + hh, (END - x) / 2, hw, '#26303a');
 /** 图案牌：排在 B 房南墙的架子上 */
 export const TILES = SYMBOLS.map((_, i): PropSpawn => ({ kind: 'tile', x: 1.2 + i * 0.5, y: DESK + TILE_R, z: 25.1, r: TILE_R, color: PALETTE.yellow, symbol: i }));
 add('box', 3.2, 25.125, G, DESK, 2.4, 0.275, BLUE);

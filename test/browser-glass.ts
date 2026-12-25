@@ -83,9 +83,13 @@ await run(async () => {
     const x = 1.2 + symbol * 0.5, z = 22 + (i - 2) * 0.52;
     await walkTo(B, x, 24.4, 0.15); await grab(B, 17 + symbol);
     await walkTo(B, 4.6, 23.2, 0.3); await walkTo(B, 5.2, z, 0.12); await walkTo(B, 5.62, z, 0.12);
-    await B.evaluate('__game.input.yaw = -Math.PI / 2; __game.input.pitch = -0.3'); await sleep(200); await putDown(B);
+    await aim(B, 6.2, 2.05, z); await sleep(200);
+    assert.ok(await B.$('#crosshair.target'), '对准槽时准星应点亮'); await B.mouse.click(400, 300, { delay: 60 }); await sleep(300);
   }
-  await walkTo(B, 4.2, 22, 0.2); await aim(B, 6.2, 2, 22); await sleep(400); await shot(B, '28-solved');
+  await walkTo(B, 5.62, 22.75, 0.12); await aim(B, 6.42, 2.6, 22.75); await sleep(200);
+  assert.ok(await B.$('#crosshair.target'), '对准按钮时准星应点亮'); await B.mouse.click(400, 300, { delay: 60 });
+  await walkTo(B, 4.2, 22, 0.2); await aim(B, 6.4, 2.7, 22); await sleep(300); await shot(B, '28-judging');
+  await B.waitForFunction("__game.levels[0].puzzle.msg.state !== 'judging'"); await sleep(1800); await shot(B, '28-solved');
   assert.equal(await ev(B, '__game.levels[0].puzzle.msg.state'), 'solved');
 
   if (!DEV_TOOLS) { // main 分支没有调参面板

@@ -30,8 +30,8 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 1. **场地** `shared/levels/my-level/layout.ts`：导出一个 `LevelLayout`（字段见 `shared/levels/level.ts`），包括实体、墙、转门、隔音房间和物品。没有的填空数组。
 2. **规则** 放在同一目录：两端都要用的计算和可调参数。能脱离房间单独测试最好。
 3. **消息** `shared/levels/my-level/messages.ts`，并入 `shared/protocol.ts` 的 `LevelClientMsg` / `LevelServerMsg`。`t` 不能与已有的重名。递增 `PROTOCOL_VERSION`。
-4. **服务器** `server/levels/my-level.ts`：实现 `LevelRun`。
-5. **画面** `client/src/levels/my-level/view.ts`：实现 `LevelView`。墙和台子等 `Solid` 会自动画出来，这里只画特殊的部分。
+4. **服务器** `server/levels/my-level.ts`：实现 `LevelRun`。需要对准后按左键的机关写在 `use`，按住生效的（如写字）写在 `step`。
+5. **画面** `client/src/levels/my-level/view.ts`：实现 `LevelView`。能互动的地方都要在 `canUse` 里返回 `true` 来点亮准星，判断函数放在 `shared/`，和服务器共用。墙和台子等 `Solid` 会自动画出来，这里只画特殊的部分。
 6. **登记** 在三个 `levels/index.ts` 的末尾各加一项：`shared/`、`server/`、`client/src/`。
 7. **测试** `test/my-level.test.ts` 测规则和完整流程；`test/browser-my-level.ts` 测画面，并加进 `package.json` 的 `test:browser`。
 8. **文档** `docs/levels/my-level.md`，并在 `AGENTS.md` 里列出。
@@ -48,7 +48,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 1. `shared/world/props.ts`：`PropKind` 加一项。
 2. 摆放：属于关卡的写进它的 `layout.ts`，其余写进 `shared/world/island.ts` 的 `islandProps`。物品按数组顺序编号，小岛在前、关卡在后，所以往小岛加物品会让关卡物品的编号顺延；两端一起更新就没有影响，但不要在别处写死编号。
 3. `client/src/world/props.ts`：外观。**没有写外观的种类会被画成对讲机。**
-4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `step`。用法不给提示，效果要能从画面或声音看出来。
+4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `use` 或 `step`，并在 `canUse` 里点亮准星。用法不给提示，效果要能从画面或声音看出来。
 
 所有物品都用双手拿、双手举过头顶。球以外的捧得高一些，两手的间距写在 `client/src/world/props.ts` 的 `GRIP`；落地后很快停下。
 

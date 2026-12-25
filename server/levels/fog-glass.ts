@@ -1,4 +1,6 @@
 // 「起雾的玻璃」的服务器规则：道具就位与否、书写与擦拭的判定，以及同步。
+import { puzzleRoom } from '../../shared/levels/fog-glass/layout.ts';
+import type { PuzzleRoom } from '../../shared/levels/level.ts';
 import { setParam } from '../../shared/levels/fog-glass/config.ts';
 import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke } from '../../shared/levels/fog-glass/pane.ts';
 import { Btn, type Command, eyeHeight, type PlayerState } from '../../shared/player/sim.ts';
@@ -30,13 +32,14 @@ export class FogGlassRun implements LevelRun {
     if (msg.t === 'tune' && this.host.tunable && setParam(this.pane.config, msg.key, msg.value)) this.host.broadcast({ t: 'config', config: this.pane.config });
   }
 
-  forget(id: number) { this.touches.delete(id); this.quiz.forget(id); }
+  forget(id: number) { this.touches.delete(id); }
+
+  doors(room: PuzzleRoom, shut: boolean) { if (room === puzzleRoom) this.quiz.doors(shut); }
 
   use(p: { id: number; state: PlayerState }, cmd: Command) { return this.quiz.use(p, cmd); }
 
   /** 空手按住左键书写，拿着布则擦拭。 */
   step(p: { id: number; state: PlayerState }, cmd: Command) {
-    this.quiz.step(p.state, p.id);
     const { config } = this.pane, s = p.state, cloth = s.holding < 0 && this.host.props[-s.holding - 1].spawn.kind === 'cloth';
     const able = cmd.buttons & Btn.Use && !s.daze && (!s.holding || cloth);
     const hit = able ? glassHit({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch, config.touchReach) : null;

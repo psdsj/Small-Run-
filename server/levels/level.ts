@@ -1,4 +1,5 @@
 // 房间与关卡之间的接口。每个房间为每一关各建一个实例，关卡的状态都放在实例里。
+import type { PuzzleRoom } from '../../shared/levels/level.ts';
 import type { Command, PlayerState } from '../../shared/player/sim.ts';
 import type { LevelClientMsg, LevelServerMsg } from '../../shared/protocol.ts';
 import type { LiveProp } from '../props.ts';
@@ -25,6 +26,8 @@ export interface LevelRun {
   step(p: { id: number; state: PlayerState }, cmd: Command): void;
   /** 每个 tick 一次，在所有玩家和物品都移动之后。n：第几个 tick，用来控制发消息的频率 */
   tick(n: number): void;
+  /** 某个解谜房的门关上（开始解谜）或打开（中止）。不属于本关的忽略 */
+  doors(room: PuzzleRoom, shut: boolean): void;
   /** 玩家离场或去了别的环境：清掉为他保存的东西。id 之后会分给别人 */
   forget(id: number): void;
 }

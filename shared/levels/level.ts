@@ -16,6 +16,32 @@ export interface Turnstile {
   accent: string;
 }
 
+/** 推拉门：沿 X 滑进旁边的墙里，平时开着。那一侧的墙要比门宽，且比门板厚。 */
+export interface SlidingDoor {
+  x: number; z: number;
+  hx: number; hz: number;  // 门洞宽、门板厚的一半
+  y: number; top: number;
+  slide: -1 | 1;           // 打开时往 X 的哪一侧滑
+  accent: string;
+}
+/** 门按钮：贴在与 X 平行的墙上，face 为朝向（Z 方向）。坐标是外壳表面的中心 */
+export interface DoorButton { x: number; y: number; z: number; r: number; face: -1 | 1 }
+
+/**
+ * 解谜房：一组房间共用一个开关状态。平时门都开着，随意进出；
+ * 在任一间里按门按钮，门全部关上，解谜开始；再按一次全部打开，解谜中止。
+ * 关门时，跑到别处的本关道具回到原位；关着的时候里面没人了，会自动打开。
+ */
+export interface PuzzleRoom {
+  /** 关门后互相隔音，与外面也隔音；开着时声音照常传播 */
+  rooms: Zone[];
+  doors: SlidingDoor[];
+  /** 每间至少一个，否则里面的人出不来 */
+  buttons: DoorButton[];
+}
+/** 门滑动用时（秒）。期间按钮按不动，免得两个人同时按，刚关上又打开 */
+export const SLIDE_SECONDS = 0.6;
+
 export interface LevelLayout {
   id: string;
   /** 全部实体，含 walls */
@@ -23,7 +49,8 @@ export interface LevelLayout {
   /** 不能隔着它伸手抓东西的墙；不能旋转 */
   walls: Solid[];
   turnstiles: Turnstile[];
-  /** 隔音房间：不同房间之间、室内外之间，语音、对讲机和文字聊天都不通 */
+  puzzleRooms: PuzzleRoom[];
+  /** 一直隔音的房间：不同房间之间、室内外之间，语音、对讲机和文字聊天都不通 */
   rooms: Zone[];
   props: PropSpawn[];
 }

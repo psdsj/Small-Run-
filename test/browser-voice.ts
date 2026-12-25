@@ -62,9 +62,8 @@ await run(async () => {
   await A.keyboard.press('Enter'); await A.keyboard.type('over'); await A.keyboard.press('Enter'); await sleep(200);
   assert.equal(await B.$eval('#said', (e) => e.textContent), '阿岩：over');
   // 走进隔音房间：直达声、对讲机、文字都断开
-  await walkTo(B, -7, 16, 0.4); await walkTo(B, -3, 17.4, 0.2); await aim(B, -3, 1.8, 18.45); await sleep(100);
-  await B.mouse.click(400, 300, { delay: 60 }); await sleep(500); await walkTo(B, -3, 20, 0.4); await sleep(200);
-  assert.equal(await get(B, `session.views.get(${b}).holding`), 0, '转门应卸下对讲机');
+  await walkTo(B, -7, 16, 0.4); await walkTo(B, -3, 17.4, 0.2); await walkTo(B, -3, 19.6, 0.2); await walkTo(B, -1.4, 19.3, 0.12);
+  await aim(B, -1.4, 2.5, 18.68); await sleep(100); await B.mouse.click(400, 300, { delay: 60 }); await sleep(900);
   await A.mouse.down(); await sleep(700);
   const sealed = await get<Stats>(B, `voice.stats(${a})`);
   assert.ok(sealed.gain < 0.001 && sealed.radio < 0.001, `隔音房间里仍有声音 ${sealed.gain} ${sealed.radio}`);

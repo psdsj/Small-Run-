@@ -1,7 +1,7 @@
 // 整个世界：把小岛、各关卡和自然景物汇总起来，并提供碰撞、视线、隔音等查询。
 // 加关卡不用改这里，见 shared/levels/index.ts。
 import { levels } from '../levels/index.ts';
-import { inZone, type Turnstile } from '../levels/level.ts';
+import { inZone, type PuzzleRoom, type Turnstile } from '../levels/level.ts';
 import { islandProps, islandSolids } from './island.ts';
 import { scatterNature } from './nature.ts';
 import type { PropSpawn } from './props.ts';
@@ -16,14 +16,40 @@ export const propSpawns: PropSpawn[] = [...islandProps, ...levels.flatMap((l) =>
 export const turnstiles: Turnstile[] = levels.flatMap((l) => l.turnstiles);
 /** 转门占据的空间：人和物品都走不过去，也不能隔着它伸手抓东西。顺序与 turnstiles 相同 */
 export const gates: Solid[] = turnstiles.map((t) => solid('box', t.x, t.z, t.y - 0.5, t.top, t.hx, t.hz, ''));
-const rooms = levels.flatMap((l) => l.rooms);
-/** 所在的隔音房间的编号，0 = 室外。不同的编号之间声音完全不通。 */
-export const roomAt = (x: number, y: number, z: number) => rooms.findIndex((r) => inZone(r, x, y, z)) + 1;
 
-const barriers = [...levels.flatMap((l) => l.walls), ...gates];
-/** 线段是否穿过关卡的墙、玻璃或转门（精确求交，薄玻璃也不会漏）。 */
+// ---------- 解谜房的门 ----------
+/** 全部解谜房。线上用序号指代 */
+export const puzzleRooms: PuzzleRoom[] = levels.flatMap((l) => l.puzzleRooms);
+const panels = puzzleRooms.map((r) => r.doors.map((d) => solid('box', d.x, d.z, d.y - 0.5, d.top, d.hx, d.hz, '')));
+
+/** 一个游戏房间里哪些解谜房关着门。服务器上每个游戏房间各有一份。 */
+export class DoorState {
+  private shut = new Set<number>();
+  /** 此刻挡路的门：转门和关着的推拉门 */
+  gates: Solid[] = [...gates];
+  isShut(i: number) { return this.shut.has(i); }
+  get list() { return [...this.shut]; }
+  set(i: number, shut: boolean) {
+    if (shut) this.shut.add(i); else this.shut.delete(i);
+    this.gates = [...gates, ...this.list.flatMap((n) => panels[n])];
+  }
+}
+let current = new DoorState();
+/**
+ * 之后的碰撞、抓取和隔音查询都按这一份门的状态来算。
+ * 服务器同时有多个游戏房间，处理每一个之前都要先调用；一个 tick 内不会切到别的房间，所以不用逐层传参。
+ */
+export const useDoors = (doors: DoorState) => { current = doors; };
+export const shutGates = () => current.gates;
+
+const rooms = [...levels.flatMap((l) => l.rooms.map((zone) => ({ zone, door: -1 }))), ...puzzleRooms.flatMap((r, door) => r.rooms.map((zone) => ({ zone, door })))];
+/** 所在的隔音房间的编号，0 = 不隔音（室外，或门开着的解谜房）。不同的编号之间声音完全不通。 */
+export const roomAt = (x: number, y: number, z: number) => rooms.findIndex((r) => (r.door < 0 || current.isShut(r.door)) && inZone(r.zone, x, y, z)) + 1;
+
+const walls = levels.flatMap((l) => l.walls);
+/** 线段是否穿过关卡的墙、玻璃或关着的门（精确求交，薄玻璃也不会漏）。 */
 export function wallBetween(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
-  return barriers.some((s) => {
+  const crosses = (s: Solid) => {
     let t0 = 0, t1 = 1;
     for (const [a, b, lo, hi] of [[ax, bx, s.x - s.hx, s.x + s.hx], [ay, by, s.y0, s.y1], [az, bz, s.z - s.hz, s.z + s.hz]]) {
       const d = b - a;
@@ -32,7 +58,8 @@ export function wallBetween(ax: number, ay: number, az: number, bx: number, by: 
       t0 = Math.max(t0, Math.min(p, q)); t1 = Math.min(t1, Math.max(p, q));
     }
     return t0 < t1;
-  });
+  };
+  return walls.some(crosses) || current.gates.some(crosses);
 }
 
 // 粗筛网格

@@ -6,7 +6,7 @@
 
 1. 客户端以 60Hz 采集按键，立即用 `shared/player/sim.ts` 预测自己的移动，同时把按键发给服务器。
 2. 服务器的 `Room.tick` 以 60Hz 依次执行：
-   玩家的指令（抓取、点转门 → 移动 → 各关的 `step`）→ 被抱着的人和物 → 物品物理 → 各关的 `tick` → 每 2 个 tick 发一次快照。
+   玩家的指令（抓取、点转门和门按钮 → 移动 → 各关的 `step`）→ 被抱着的人和物 → 物品物理 → 各关的 `tick` → 每 2 个 tick 发一次快照。
 3. 客户端收到快照，从权威状态重放尚未确认的按键；其他玩家延迟 100ms 插值显示。
 
 关卡的状态不在快照里，由各关自己的消息同步。
@@ -27,7 +27,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 以 `fog-glass` 为样板。假设新关卡叫 `my-level`：
 
-1. **场地** `shared/levels/my-level/layout.ts`：导出一个 `LevelLayout`（字段见 `shared/levels/level.ts`），包括实体、墙、转门、隔音房间和物品。没有的填空数组。
+1. **场地** `shared/levels/my-level/layout.ts`：导出一个 `LevelLayout`（字段见 `shared/levels/level.ts`），包括实体、墙、转门、解谜房、隔音房间和物品。没有的填空数组。
 2. **规则** 放在同一目录：两端都要用的计算和可调参数。能脱离房间单独测试最好。
 3. **消息** `shared/levels/my-level/messages.ts`，并入 `shared/protocol.ts` 的 `LevelClientMsg` / `LevelServerMsg`。`t` 不能与已有的重名。递增 `PROTOCOL_VERSION`。
 4. **服务器** `server/levels/my-level.ts`：实现 `LevelRun`。需要对准后按左键的机关写在 `use`，按住生效的（如写字）写在 `step`。
@@ -43,14 +43,30 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 - 转门只能沿 Z 方向通过，前后各留出 1.5 米空地，人会被送到那里；`walls` 里的墙不能旋转。
 - 模拟玩家在广场北侧、西侧和桥上活动，别挡住他们。
 
+## 解谜房
+
+关门开始、开门中止的一组房间，是通用逻辑，关卡只提供位置并响应开关门。字段见 `shared/levels/level.ts` 的 `PuzzleRoom`，第一关的 `puzzleRoom` 是样板。
+
+| 通用部分负责 | 关卡负责 |
+|---|---|
+| 门的开关、碰撞、滑动动画，门按钮和它的准星 | 在 `layout.ts` 的 `puzzleRooms` 写明房间范围、门、按钮；按钮的外壳自己加进 `solids` |
+| 关门后隔音，开门后恢复 | 不要再写进 `rooms`，那是一直隔音的房间 |
+| 关门时，不在原来那一间里的本关道具回到原位 | 在 `LevelRun.doors(room, true)` 里出题、重置机关 |
+| 里面没人了自动开门；门滑动的 0.6 秒内按不动 | 在 `LevelRun.doors(room, false)` 里中止解谜、禁用机关 |
+
+- 门沿 X 滑进墙里，那一侧的墙要比门宽、比门板厚；按钮贴在与 X 平行的墙上，每间至少一个。
+- 门的开关状态在 `map.ts` 的 `DoorState`，每个游戏房间一份。在 `Room` 里新增会用到碰撞、抓取或隔音的公开方法时，开头要调用 `useDoors(this.doors)`，否则会用到别的游戏房间的门。
+
+转门（`turnstiles`）也是通用组件：点一下到另一侧，手里的东西留下。目前没有关卡在用，由 `test/turnstile.test.ts` 保证可用。
+
 ## 加一种物品
 
 1. `shared/world/props.ts`：`PropKind` 加一项。
 2. 摆放：属于关卡的写进它的 `layout.ts`，其余写进 `shared/world/island.ts` 的 `islandProps`。物品按数组顺序编号，小岛在前、关卡在后，所以往小岛加物品会让关卡物品的编号顺延；两端一起更新就没有影响，但不要在别处写死编号。
-3. `client/src/world/props.ts`：外观。**没有写外观的种类会被画成对讲机。**
+3. `client/src/world/prop-models.ts`：外观，用里面的 `Kit` 拼零件，同材质的会自动合并；灯光、热气等动态效果写在 `props.ts`。**没有写外观的种类会被画成对讲机。**
 4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `use` 或 `step`，并在 `canUse` 里点亮准星。只影响自己画面的（如直筒透镜）写在 `client/src/world/`。用法不给提示，效果要能从画面或声音看出来。
 
-所有物品都用双手拿、双手举过头顶。球以外的捧得高一些，两手的间距写在 `client/src/world/props.ts` 的 `GRIP`；落地后很快停下。
+所有物品都用双手拿、双手举过头顶。球以外的捧得高一些，两手的间距写在 `client/src/world/prop-models.ts` 的 `GRIP`；落地后很快停下。
 
 物品的碰撞一律按半径为 `r` 的球算，外观要与它大小相近：
 
@@ -61,7 +77,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 ## 加一种机制
 
 - **只有一关用**：放在该关的目录里。
-- **多关通用**（像转门那样）：在 `LevelLayout` 加一个字段描述位置，由 `map.ts` 汇总；影响移动的写进 `sim.ts`，影响物品和队友的写进 `room.ts`，画面放在 `client/src/world/`。
+- **多关通用**（像转门、解谜房那样）：在 `LevelLayout` 加一个字段描述位置，由 `map.ts` 汇总；影响移动的写进 `sim.ts`，影响物品和队友的写进 `room.ts`，画面放在 `client/src/world/`。
 - 影响移动的机制必须写在 `sim.ts`，两端才会得到同样的结果。只写在服务器上，玩家会感到被拉回。
 
 ## 加一个环境
@@ -118,4 +134,4 @@ git push origin main
 - `client/src/net/session.ts` 和 `client/src/player/avatar.ts` 直接引用第一关的 `touch.ts`（手贴在玻璃上的位置）。再有关卡需要手贴某个表面时，改成关卡接口的一部分。
 - 物品的种类、外观和用途分散在三处，见“加一种物品”。种类多了以后可以合并成一张表。
 - 没有统一的关卡进度。第一关自己判定完成，并在两间都没人时重置，见 `shared/levels/fog-glass/puzzle.ts`。
-- 图案牌的外观 `client/src/world/props.ts` 直接引用第一关的图案。
+- 图案牌的画面 `client/src/world/props.ts` 直接引用第一关的图案。

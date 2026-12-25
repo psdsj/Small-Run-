@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { LONG_PRESS, pickTarget, pickTurnstile, WINDUP } from '../../shared/player/interact.ts';
-import { propSpawns, roomAt, solidsNear } from '../../shared/world/map.ts';
+import { LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '../../shared/player/interact.ts';
+import { propSpawns, roomAt, shutGates, solidsNear, useDoors } from '../../shared/world/map.ts';
 import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
 import { Btn, eyeHeight } from '../../shared/player/sim.ts';
@@ -10,7 +10,9 @@ import { createDevTools } from './dev-tools.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
 import { Lens } from './world/lens.ts';
-import { GRIP, Props } from './world/props.ts';
+import { GRIP } from './world/prop-models.ts';
+import { Props } from './world/props.ts';
+import { PuzzleRooms } from './world/puzzle-room.ts';
 import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
 import { createSettings } from './settings.ts';
@@ -69,11 +71,12 @@ applyQuality();
 let fps = 60;
 let net: Net | null = null, session: Session | null = null, roster: RosterEntry[] = [];
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
-const props = new Props(scene), turnstiles = new Turnstiles(scene);
+const props = new Props(scene), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene);
+useDoors(doors.state);
 const lens = new Lens(camera, $('hud'));
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
 const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), tuning: dev?.tuning ?? null });
-let tunable = false;
+let tunable = false, entering = false; // entering：刚连上，还没收到门的状态
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
 
@@ -180,6 +183,7 @@ function toLobby(error = '') {
   net = null; session = null; roster = []; here = null;
   for (const a of avatars.values()) a.avatar.dispose();
   avatars.clear();
+  doors.receive([], false);
   props.update(new Map(), false, 0);
   voice.stop();
   input.stop();
@@ -222,7 +226,7 @@ if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.pre
 function onMessage(msg: ServerMsg) {
   if (msg.t === 'welcome') {
     const first = !session;
-    fresh = true;
+    fresh = entering = true;
     ice = msg.ice; tunable = msg.tunable; invite = msg.invite;
     session = new Session(msg.id, (c) => net?.send({ t: 'c', c }));
     $('room-code').textContent = msg.room;
@@ -252,6 +256,7 @@ function onMessage(msg: ServerMsg) {
     }));
   } else if (msg.t === 'rtc') void voice.receive(msg.from, msg.data as never);
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
+  else if (msg.t === 'doors') { doors.receive(msg.shut, !entering); entering = false; }
   else if (msg.t === 'spin') turnstiles.spin(msg.door);
   else if (msg.t === 's') session?.onSnapshot(msg);
   else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
@@ -346,7 +351,7 @@ function syncAvatars(views: Map<number, View>, dt: number, night: number) {
 }
 
 const blocked = (p: THREE.Vector3) => p.y < terrainHeight(p.x, p.z) + 0.2
-  || solidsNear(p.x, p.z).some((s) => { const c = probe(s, p.x, p.z); return c.dist < 0.2 && p.y > s.y0 - 0.2 && p.y < c.top + 0.2; });
+  || [...solidsNear(p.x, p.z), ...shutGates()].some((s) => { const c = probe(s, p.x, p.z); return c.dist < 0.2 && p.y > s.y0 - 0.2 && p.y < c.top + 0.2; });
 
 const look = new THREE.Vector3(), eye = new THREE.Vector3();
 function placeCamera(v: View, dt: number) {
@@ -391,12 +396,14 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     lens.update(!input.orbit && heldBy(me).lens && !!(me.buttons & Btn.Use), dt);
     syncAvatars(session.views, dt, night);
     for (const l of levels) l.update(dt, night);
-    turnstiles.update(dt);
+    turnstiles.update(dt); doors.update(dt);
     props.update(session.props, lens.seeing, lens.raised ? -me.holding : 0);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
+    const button = pickDoorButton(me, input.yaw, input.pitch);
     const eye = { ...me, id: session.id, yaw: input.yaw, pitch: input.pitch }, held = me.holding < 0 ? session.props.get(-me.holding)?.kind ?? null : null;
     $('crosshair').classList.toggle('target', levels.some((l) => l.canUse(eye, held))
       || (!me.holding && pickTarget(eye, eye.yaw, eye.pitch, others, session.props.values()) !== 0)
+      || (button >= 0 && !doors.moving(button))
       || (!me.held && pickTurnstile(me, input.yaw, input.pitch) >= 0));
     placeCamera(me, dt);
     updateVoice(me);
@@ -434,4 +441,4 @@ function clearView(id: number) {
   }
   return clear / 81;
 }
-if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, lens, levels, turnstiles, clearView, renderer, draw: post.render, scene, follow, setTime, get quality() { return quality; } } });
+if (import.meta.env.DEV) Object.assign(window, { __game: { get session() { return session; }, get net() { return net; }, input, voice, camera, lens, levels, turnstiles, doors, clearView, renderer, draw: post.render, scene, follow, setTime, get quality() { return quality; } } });

@@ -1,7 +1,7 @@
 // 角色控制器。纯函数式的固定步长模拟：服务器用它做权威计算，客户端用它做预测和回放。
 // 不要在这里引入随机数、时钟或渲染相关的东西。
 import { spawnPoint } from '../world/island.ts';
-import { gates, solidsNear } from '../world/map.ts';
+import { shutGates, solidsNear } from '../world/map.ts';
 import { probe } from '../world/solid.ts';
 import { terrainHeight, WATER, environmentAt } from '../world/terrain.ts';
 
@@ -90,7 +90,7 @@ export function touchProp(p: { x: number; y: number; z: number; h: number }, b: 
 function wedged(b: PropCollider, nx: number, nz: number, self: number, others: Map<number, Body>, props: readonly PropCollider[], depth = 0): boolean {
   const reach = 0.05;
   let x = b.x + nx * reach, z = b.z + nz * reach;
-  for (let pass = 0; pass < 2; pass++) for (const list of [solidsNear(x, z), gates]) for (const o of list) {
+  for (let pass = 0; pass < 2; pass++) for (const list of [solidsNear(x, z), shutGates()]) for (const o of list) {
     if (b.y <= o.y0 || b.y >= o.y1) continue;
     const c = probe(o, x, z), push = b.r - c.dist;
     if (push > 0 && b.y < c.top) { x += c.nx * push; z += c.nz * push; }
@@ -127,7 +127,7 @@ export function slide(s: PlayerState, dx: number, dz: number) {
   s.x += dx; s.z += dz;
   for (let pass = 0; pass < 3; pass++) {
     let hit = false;
-    for (const list of [solidsNear(s.x, s.z), gates]) for (const o of list) {
+    for (const list of [solidsNear(s.x, s.z), shutGates()]) for (const o of list) {
       if (s.y + s.h <= o.y0 + 0.001 || s.y >= o.y1 - 0.001) continue;
       const c = probe(o, s.x, s.z);
       if (c.dist >= RADIUS || s.y >= c.top - STEP) continue;

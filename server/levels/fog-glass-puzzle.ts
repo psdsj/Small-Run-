@@ -1,9 +1,8 @@
 // 「起雾的玻璃」的谜题：出题、放牌、提交、把牌固定在槽里、同步状态。规则见 shared/levels/fog-glass/puzzle.ts。
 import { randomInt } from 'node:crypto';
-import { ROOM_ZONES, SCREENS, TILES } from '../../shared/levels/fog-glass/layout.ts';
+import { SCREENS, TILES } from '../../shared/levels/fog-glass/layout.ts';
 import { aimAt, Puzzle } from '../../shared/levels/fog-glass/puzzle.ts';
 import { SYMBOLS } from '../../shared/levels/fog-glass/symbols.ts';
-import { inZone } from '../../shared/levels/level.ts';
 import type { Command, PlayerState } from '../../shared/player/sim.ts';
 import type { LevelServerMsg } from '../../shared/protocol.ts';
 import type { LiveProp } from '../props.ts';
@@ -16,12 +15,11 @@ function draw() {
 }
 
 /** 放回架子上自己的位置 */
-const putBack = (b: LiveProp) => { Object.assign(b, { x: b.spawn.x, y: b.spawn.y, z: b.spawn.z, vx: 0, vy: 0, vz: 0, yaw: 0, asleep: false }); };
+const putBack = (b: LiveProp) => { Object.assign(b, { x: b.spawn.x, y: b.spawn.y, z: b.spawn.z, vx: 0, vy: 0, vz: 0, yaw: b.spawn.yaw ?? 0, asleep: false }); };
 
 export class PuzzleRun {
   readonly puzzle = new Puzzle();
   private sent = '';
-  private where = new Map<number, number>(); // 各玩家在哪间：0 = A，1 = B，-1 = 不在
   private host: LevelHost;
 
   constructor(host: LevelHost) { this.host = host; this.shuffle(); }
@@ -44,8 +42,13 @@ export class PuzzleRun {
   }
 
   welcome(send: (msg: LevelServerMsg) => void) { send(this.message); }
-  forget(id: number) { this.where.delete(id); }
-  step(s: PlayerState, id: number) { this.where.set(id, ROOM_ZONES.findIndex((r) => inZone(r, s.x, s.y, s.z))); }
+
+  /** 门关上就出一道新题，打开就中止 */
+  doors(shut: boolean) {
+    if (!shut) { this.puzzle.stop(); return; }
+    this.puzzle.start(draw());
+    this.shuffle();
+  }
 
   /** 左键：按下按钮，或把手里的牌放进指着的槽。槽里已有牌就换到手上 */
   use(p: { id: number; state: PlayerState }, cmd: Command) {
@@ -60,11 +63,10 @@ export class PuzzleRun {
   }
 
   tick() {
-    const { puzzle, host } = this, where = [...this.where.values()];
-    if (puzzle.visit(where.includes(0), where.includes(1), draw)) this.shuffle();
+    const { puzzle, host } = this;
     puzzle.step();
     for (const at of puzzle.sync((id) => host.props[id - 1].holder)) {
-      Object.assign(host.props[at.id - 1], { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, yaw: Math.PI / 2, asleep: true });
+      Object.assign(host.props[at.id - 1], { x: at.x, y: at.y, z: at.z, vx: 0, vy: 0, vz: 0, yaw: -Math.PI / 2, asleep: true }); // 图案朝向屋里
     }
     const message = this.message, key = JSON.stringify(message);
     if (key !== this.sent) host.broadcast(message);

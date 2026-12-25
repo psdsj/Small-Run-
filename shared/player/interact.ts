@@ -1,5 +1,6 @@
 // 抓取与搬运的几何规则。服务器据此判定，客户端据此画准星提示和手中的物体。
-import { turnstiles, wallBetween } from '../world/map.ts';
+import { inZone } from '../levels/level.ts';
+import { puzzleRooms, turnstiles, wallBetween } from '../world/map.ts';
 import { CROUCH_H, eyeHeight, type PlayerState } from './sim.ts';
 
 const REACH = 1.5, REACH_UP = 1; // [原版] 从眼睛到目标表面；越往上看够得越近
@@ -62,6 +63,19 @@ export function pickTurnstile(me: { x: number; y: number; z: number; h: number }
     return Math.abs(x - t.x) < t.hx && y > t.y && y < t.top;
   });
 }
+
+/** 视线从某一点旁边多远处经过；太远、在身后或隔着墙则为无穷大。用来判断准星有没有对准墙上的机关。 */
+export function aimOff(me: { x: number; y: number; z: number; h: number }, yaw: number, pitch: number, p: { x: number; y: number; z: number }) {
+  const ey = me.y + eyeHeight(me.h), d = lookDir(yaw, pitch), x = p.x - me.x, y = p.y - ey, z = p.z - me.z;
+  const along = x * d.x + y * d.y + z * d.z, dist = Math.hypot(x, y, z);
+  return along < 0 || dist > PANEL_REACH || wallBetween(me.x, ey, me.z, p.x, p.y, p.z) ? Infinity : Math.sqrt(Math.max(0, dist * dist - along * along));
+}
+const PANEL_REACH = 1.6;           // 从眼睛到按钮、槽
+export const BUTTON_SLACK = 0.16;  // 准星允许偏离按钮中心的距离
+
+/** 准星对着哪个解谜房的门按钮，没有则为 -1。只能在房间里面按。 */
+export const pickDoorButton = (me: { x: number; y: number; z: number; h: number }, yaw: number, pitch: number) =>
+  puzzleRooms.findIndex((r) => r.rooms.some((zone) => inZone(zone, me.x, me.y + 0.1, me.z)) && r.buttons.some((b) => aimOff(me, yaw, pitch, b) < BUTTON_SLACK));
 
 const DEG = Math.PI / 180;
 export const LONG_PRESS = 0.2;   // 丢弃键按得比这短只是放下

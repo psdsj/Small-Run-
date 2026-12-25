@@ -3,15 +3,15 @@ import { PALETTE, type Solid, solid } from '../../world/solid.ts';
 import { GROUND } from '../../world/terrain.ts';
 import type { PropSpawn } from '../../world/props.ts';
 import { SYMBOLS } from './symbols.ts';
-import { inZone, type LevelLayout, type Turnstile, type Zone } from '../level.ts';
+import { type DoorButton, inZone, type LevelLayout, type PuzzleRoom, type SlidingDoor, type Zone } from '../level.ts';
 
 const G = GROUND, { red: RED, blue: BLUE, white: WHITE, floor: FLOOR } = PALETTE;
 export const GLASS = { z: 22, w: 2, y: G + 0.6, h: 1.9, half: 0.05 }; // 玻璃位于 x = 0 平面，w 沿 Z
 export const ROOMS = [{ side: -1, wall: '#dc8a5c', accent: RED }, { side: 1, wall: '#6f9fc4', accent: BLUE }] as const;
 const TOP = G + 3.3; // 举着队友也站得直
 export const ROOF = TOP;
-/** 转门：中心在 (±x, z)，hx 为净宽的一半，hz 为纵深的一半 */
-export const DOOR = { x: 3, z: 18.45, hx: 0.95, hz: 0.7, top: G + 2.4 };
+/** 推拉门：中心在 (±x, z)，hx 为净宽的一半，hz 为门板厚的一半。打开时滑进外侧的墙里 */
+export const DOOR = { x: 3, z: 18.45, hx: 0.95, hz: 0.05, top: G + 2.4 };
 
 // 每间内部 6.5 × 6.8 米；墙厚 0.3，下面是墙的中线
 const END = 6.65, NORTH = DOOR.z, SOUTH = 25.55, MID = (NORTH + SOUTH) / 2, DEEP = 3.4; // MID、DEEP：内部纵深的中点与一半
@@ -37,11 +37,12 @@ add('box', 0, MID, TOP, TOP + 0.2, 7, DEEP + 0.5, WHITE);
 add('box', 0, MID, G - 0.5, G + 0.1, 6.85, DEEP + 0.35, FLOOR);
 for (const { side, accent } of ROOMS) {
   const x = side * DOOR.x;
-  for (const s of [-1, 1]) add('box', x + s * (DOOR.hx + 0.03), DOOR.z, G - 0.5, DOOR.top, 0.05, DOOR.hz, accent);
-  add('box', x, DOOR.z, DOOR.top, DOOR.top + 0.12, DOOR.hx + 0.08, DOOR.hz, accent);
-  add('box', x, DOOR.z, G - 0.5, G + 0.1, DOOR.hx + 0.02, DOOR.hz, FLOOR);
-  add('cyl', x, DOOR.z, G, DOOR.top, 0.05, 0.05, WHITE);
+  for (const s of [-1, 1]) add('box', x + s * (DOOR.hx + 0.03), DOOR.z, G - 0.5, DOOR.top, 0.05, 0.2, accent); // 门框
+  add('box', x, DOOR.z, DOOR.top, DOOR.top + 0.12, DOOR.hx + 0.08, 0.2, accent);
 }
+/** 门按钮：每间一个，在门内侧、靠玻璃那边的墙上 */
+export const DOOR_BUTTONS = ROOMS.map(({ side }): DoorButton => ({ x: side * 1.4, y: G + 1.5, z: 18.68, r: 0.09, face: 1 }));
+for (const { x, y, z } of DOOR_BUTTONS) add('box', x, (DOOR.z + z) / 2, y - 0.14, y + 0.14, 0.14, (z - DOOR.z) / 2, '#26303a'); // 嵌到墙的中线
 // 放道具的台子
 const STAND = G + 0.85, stands = { kettle: [-5.4, 20.6], cloth: [-5.4, 23.4], ice: [5.5, 19.7], lens: [1, 20.1] } as const;
 for (const [x, z] of Object.values(stands)) add('cyl', x, z, G, STAND, 0.28, 0.28, x < 0 ? RED : BLUE);
@@ -63,8 +64,8 @@ export const DISPLAY = { x: 6.42, y: G + 1.85, z: MID, w: 0.9, h: 0.6 };
 export const BUTTON = { x: 6.42, y: G + 1.6, z: MID + 0.75, r: 0.08 };
 // 和屏幕一样，外壳嵌到墙的中线
 for (const [{ x, y, z }, hw, hh] of [[DISPLAY, DISPLAY.w / 2 + 0.04, DISPLAY.h / 2 + 0.04], [BUTTON, 0.13, 0.13]] as const) add('box', (x + END) / 2, z, y - hh, y + hh, (END - x) / 2, hw, '#26303a');
-/** 图案牌：排在 B 房南墙的架子上。这里的位置只是初始值，开局和每次重来时服务器会打乱 */
-export const TILES = SYMBOLS.map((_, i): PropSpawn => ({ kind: 'tile', x: 1.2 + i * 0.5, y: DESK + TILE_R, z: 25.1, r: TILE_R, color: PALETTE.yellow, symbol: i }));
+/** 图案牌：排在 B 房南墙的架子上。这里的位置只是初始值，开局和每次重来时服务器会打乱。yaw 让有图案的一面朝向屋里 */
+export const TILES = SYMBOLS.map((_, i): PropSpawn => ({ kind: 'tile', x: 1.2 + i * 0.5, y: DESK + TILE_R, z: 25.1, r: TILE_R, color: PALETTE.yellow, symbol: i, yaw: Math.PI }));
 add('box', 3.2, 25.125, G, DESK, 2.4, 0.275, BLUE);
 
 /** A、B 两间的范围 */
@@ -72,9 +73,14 @@ export const ROOM_ZONES = [[-END, 0], [0, END]].map((x): Zone => ({ x: x as [num
 /** 是否在这一关的任一房间里 */
 export const inside = (p: { x: number; y: number; z: number }) => ROOM_ZONES.some((r) => inZone(r, p.x, p.y, p.z));
 
+/** 关门开始解谜，见 shared/levels/level.ts 的 PuzzleRoom */
+export const puzzleRoom: PuzzleRoom = {
+  rooms: ROOM_ZONES, buttons: DOOR_BUTTONS,
+  doors: ROOMS.map(({ side, accent }): SlidingDoor => ({ ...DOOR, x: side * DOOR.x, y: G, slide: side, accent })),
+};
+
 export const fogGlass: LevelLayout = {
-  id: 'fog-glass', solids, walls, rooms: ROOM_ZONES,
-  turnstiles: ROOMS.map(({ side, accent }): Turnstile => ({ ...DOOR, x: side * DOOR.x, y: G, aside: side < 0 ? 1 : -1, accent })), // 东西放在两扇门之间的那片空地
+  id: 'fog-glass', solids, walls, rooms: [], turnstiles: [], puzzleRooms: [puzzleRoom],
   props: [
     { kind: 'kettle', x: stands.kettle[0], z: stands.kettle[1], r: 0.14, color: '#e4572e', y: STAND + 0.14 },
     { kind: 'cloth', x: stands.cloth[0], z: stands.cloth[1], r: 0.1, color: '#f2c14e', y: STAND + 0.1 },

@@ -197,8 +197,9 @@ export class Session {
       if (entry.frame !== frame && old) { entry.smooth.x = entry.smooth.y = entry.smooth.z = 0; entry.smooth.add(old, pos); }
       entry.frame = frame;
       const o = entry.smooth;
+      const turn = carrier && kind === 'tile' ? Math.PI * carrier.lift : 0; // 图案牌：捧着时朝自己，举过头顶时转向前方给别人看
       this.props.set(id, {
-        id, r, kind, holder, on: on === 1, yaw: carrier?.yaw ?? yaw, pitch: carrier?.pitch ?? 0,
+        id, r, kind, holder, on: on === 1, yaw: carrier ? carrier.yaw + turn : yaw, pitch: carrier?.pitch ?? 0,
         x: pos.x + o.x, y: pos.y + o.y, z: pos.z + o.z,
       });
     });

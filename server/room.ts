@@ -1,12 +1,13 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
-import type { Turnstile } from '../shared/levels/level.ts';
+import { inZone, SLIDE_SECONDS, type Turnstile } from '../shared/levels/level.ts';
 import { DEV_TOOLS } from '../shared/flags.ts';
 import { DAY_MINUTES } from '../shared/world/day.ts';
-import { roomAt, turnstiles } from '../shared/world/map.ts';
+import { levels as layouts } from '../shared/levels/index.ts';
+import { DoorState, propSpawns, puzzleRooms, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
 import { terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
-import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
+import { carryPoint, type Launch, launchVelocity, LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
 import { Btn, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/player/sim.ts';
 import { type Bot, createBots } from './bots.ts';
 import { createLevels } from './levels/index.ts';
@@ -48,6 +49,8 @@ export class Room {
   private world = new Map<number, PlayerState>(); // 只含在线玩家和模拟玩家
   private props = createProps();
   private levels = createLevels({ props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg) });
+  private doors = new DoorState();
+  private doorsAt = puzzleRooms.map(() => -Infinity); // 各解谜房的门上次开关是第几个 tick
   private speaker = 0;                             // 正占用对讲机频道的玩家（半双工）
   private born = performance.now();
   private tickNo = 0;
@@ -57,6 +60,7 @@ export class Room {
 
   /** 加入或凭 token 恢复。房间满员返回 null。 */
   join(ws: WebSocket, name: string, color: number, token: string | null, invite: string | null = null): number | null {
+    useDoors(this.doors);
     let p = token ? [...this.players.values()].find((q) => q.token === token) : undefined;
     if (p) {
       if (p.ws) { const old = p.ws; p.ws = null; send(old, { t: 'error', code: 'replaced' }); old.close(); }
@@ -69,6 +73,7 @@ export class Room {
     p.queue = []; p.last.seq = 0; p.starved = 0; p.wait = 0; p.spare = Infinity;
     this.world.set(p.id, p.state);
     send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: DEV_TOOLS });
+    send(ws, { t: 'doors', shut: this.doors.list });
     for (const l of this.levels) l.welcome((msg) => send(ws, msg));
     this.sendRoster();
     return p.id;
@@ -130,6 +135,7 @@ export class Room {
   leave(id: number, ws: WebSocket) {
     const p = this.players.get(id);
     if (!p || p.ws !== ws) return; // 已被新连接接管
+    useDoors(this.doors);
     p.ws = null; p.leftAt = performance.now(); p.queue = [];
     this.detach(p);
     if (!this.humans.length) this.emptySince = p.leftAt;
@@ -139,6 +145,7 @@ export class Room {
   receive(id: number, ws: WebSocket, msg: ClientMsg) {
     const p = this.players.get(id);
     if (!p || p.ws !== ws) return;
+    useDoors(this.doors);
     if (msg.t === 'rtc') { // 语音连接的协商消息，原样转交
       const to = this.players.get(msg.to)?.ws;
       if (to && typeof msg.data === 'object') send(to, { t: 'rtc', from: id, data: msg.data });
@@ -182,6 +189,7 @@ export class Room {
   tick(now = performance.now()) {
     const { humans } = this;
     if (!humans.length) return;
+    useDoors(this.doors);
     const scene = { humans, props: this.props };
     for (const p of this.players.values()) {
       if (p.bot) { this.stepBot(p, p.bot, scene); continue; }
@@ -199,6 +207,7 @@ export class Room {
     for (const b of this.props) if (!b.holder) stepProp(b, this.world.values());
     collideProps(this.props, this.world);
     this.tickNo++;
+    this.freeEmptyRooms();
     for (const l of this.levels) l.tick(this.tickNo);
     if (this.tickNo % SNAPSHOT_EVERY === 0) this.sendSnapshots(now);
   }
@@ -223,6 +232,39 @@ export class Room {
       p.spare = Infinity;
     }
     return count;
+  }
+
+  /** 按下解谜房的门按钮：关门开始解谜，或开门中止 */
+  private toggleDoors(i: number) {
+    if (this.tickNo - this.doorsAt[i] < SLIDE_SECONDS * TICK) return; // 门还在滑动
+    this.setDoors(i, !this.doors.isShut(i));
+  }
+
+  private setDoors(i: number, shut: boolean) {
+    const room = puzzleRooms[i];
+    this.doorsAt[i] = this.tickNo;
+    this.doors.set(i, shut);
+    this.broadcast({ t: 'doors', shut: this.doors.list });
+    for (const l of this.levels) l.doors(room, shut);
+    if (!shut) return;
+    // 门开着时道具可以被带走，关门时要收回来，否则这一局可能缺东西；还在原来那一间里的不动
+    const own = layouts.find((l) => l.puzzleRooms.includes(room))!.props;
+    for (const b of this.props) {
+      b.asleep = false; // 停在门洞里的会被门推开
+      if (!own.includes(propSpawns[b.id - 1])) continue;
+      const { spawn: at } = b, y = at.y ?? terrainHeight(at.x, at.z) + b.r, home = room.rooms.find((r) => inZone(r, at.x, y, at.z));
+      if (home && inZone(home, b.x, b.y, b.z)) continue;
+      const owner = this.players.get(b.holder);
+      if (owner) this.release(owner, 0);
+      Object.assign(b, { x: at.x, y, z: at.z, vx: 0, vy: 0, vz: 0, yaw: at.yaw ?? 0, on: false });
+    }
+  }
+
+  /** 里面的人都掉线或去了别处：把门打开，否则外面的人再也进不去 */
+  private freeEmptyRooms() {
+    for (const i of this.doors.list) {
+      if (![...this.world.values()].some((s) => puzzleRooms[i].rooms.some((r) => inZone(r, s.x, s.y + 0.1, s.z)))) this.setDoors(i, false);
+    }
   }
 
   /** 穿过转门，到它的另一侧。不让带东西：手里的物品或队友留在来的那一侧、门的旁边。 */
@@ -273,8 +315,9 @@ export class Room {
   private interact(p: Player, cmd: Command, pressed: (b: number) => boolean) {
     const s = p.state;
     if (pressed(Btn.Use) && (!p.bot || p.bot.grabs || s.holding)) {
-      const door = s.held ? -1 : pickTurnstile(s, cmd.yaw, cmd.pitch);
+      const door = s.held ? -1 : pickTurnstile(s, cmd.yaw, cmd.pitch), button = pickDoorButton(s, cmd.yaw, cmd.pitch);
       if (door >= 0) this.passTurnstile(p, door); // 先于抓取：抓取的准星有容差，会误抓到头上或旁边的人
+      else if (button >= 0) this.toggleDoors(button);
       else if (this.levels.some((l) => l.use(p, cmd))) { /* 关卡的机关已经处理 */ }
       else if (s.holding < 0) this.useTool(p);
       else if (!s.holding) this.grab(p, pickTarget(s, cmd.yaw, cmd.pitch, this.world.values(), this.props));

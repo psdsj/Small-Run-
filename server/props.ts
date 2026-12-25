@@ -1,5 +1,5 @@
 // 可抓取的物品：服务器权威的简单物理，一律当作球体处理。
-import { gates, propSpawns, solidsNear } from '../shared/world/map.ts';
+import { propSpawns, shutGates, solidsNear } from '../shared/world/map.ts';
 import type { PropSpawn } from '../shared/world/props.ts';
 import { probe } from '../shared/world/solid.ts';
 import { terrainHeight, WATER } from '../shared/world/terrain.ts';
@@ -14,7 +14,7 @@ export interface LiveProp extends PropBody { vx: number; vy: number; vz: number;
 const restY = (s: PropSpawn) => s.y ?? terrainHeight(s.x, s.z) + s.r;
 
 export const createProps = (): LiveProp[] => propSpawns.map((s, i) => ({
-  id: i + 1, x: s.x, y: restY(s), z: s.z, r: s.r, vx: 0, vy: 0, vz: 0, holder: 0, asleep: false, yaw: 0, on: false, spawn: s,
+  id: i + 1, x: s.x, y: restY(s), z: s.z, r: s.r, vx: 0, vy: 0, vz: 0, holder: 0, asleep: false, yaw: s.yaw ?? 0, on: false, spawn: s,
 }));
 
 /** 推出障碍物并反弹，返回是否接触到东西。 */
@@ -26,7 +26,7 @@ function collide(b: LiveProp) {
     if (vn < 0) { const k = vn < -1 ? 1 + BOUNCE : 1; b.vx -= k * vn * nx; b.vy -= k * vn * ny; b.vz -= k * vn * nz; }
     touching = true;
   };
-  for (const s of [...solidsNear(b.x, b.z), ...gates]) {
+  for (const s of [...solidsNear(b.x, b.z), ...shutGates()]) {
     if (b.y - b.r >= s.y1 || b.y + b.r <= s.y0) continue;
     const c = probe(s, b.x, b.z), side = Math.max(0, c.dist);
     const dy = b.y > c.top ? b.y - c.top : b.y < s.y0 ? b.y - s.y0 : 0;

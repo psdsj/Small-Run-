@@ -11,10 +11,10 @@ import { faceTexture, RIGHT, WAITING, WRONG } from './faces.ts';
 import { symbolTexture } from './symbol-art.ts';
 
 type PuzzleMsg = Extract<LevelServerMsg, { t: 'puzzle' }>;
-const COLOR = { open: '#ffe9c0', judging: '#ffe9c0', wrong: '#ff5a3c', solved: '#7dff9a' }, EMPTY = '#39434d';
+const COLOR = { idle: '#8f8672', open: '#ffe9c0', judging: '#ffe9c0', wrong: '#ff5a3c', solved: '#7dff9a' }, EMPTY = '#39434d';
 
 export class PuzzleView {
-  private msg: PuzzleMsg = { t: 'puzzle', question: null, filled: SLOTS.map(() => false), state: 'open', face: 0 };
+  private msg: PuzzleMsg = { t: 'puzzle', question: null, filled: SLOTS.map(() => false), state: 'idle', face: 0 };
   private faces: THREE.CanvasTexture[]; private blank: THREE.CanvasTexture;
   private screens: THREE.MeshBasicMaterial[]; private lamps: THREE.MeshBasicMaterial[];
 

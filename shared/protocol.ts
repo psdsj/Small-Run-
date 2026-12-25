@@ -2,7 +2,7 @@
 import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
 import type { Command, PlayerState } from './player/sim.ts';
 
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -45,6 +45,7 @@ export type ServerMsg =
   | { t: 's'; time: number; ack: number; you: PlayerState; p: WirePlayer[]; b: WireProp[]; day: number }
   | { t: 'chat'; id: number; text: string }
   | { t: 'spin'; door: number }                                                // 有人穿过了转门，door 是它在 turnstiles 里的序号
+  | { t: 'doors'; shut: number[] }                                               // 关着门的解谜房，puzzleRooms 里的序号。刚进来时和变化时发
   | { t: 'rtc'; from: number; data: unknown }
   | { t: 'pong'; n: number };
 

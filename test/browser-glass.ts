@@ -30,18 +30,19 @@ await run(async () => {
     const p = page as Page, side = s as number;
     await walkTo(p, side * 3, 15.5, 0.3);
     if (p === A) { await aim(p, 0, 2.5, 22); await sleep(150); await shot(p, '18-rooms-outside'); }
-    if (p === A) { // 从转门口拍到门里
-      await walkTo(p, side * 3, 17.4, 0.2); await aim(p, -3, 2.3, 19); await sleep(200); await shot(p, '23-turnstile');
+    if (p === A) { // 从门口拍到门里
+      await walkTo(p, side * 3, 17.4, 0.2); await aim(p, -3, 2.3, 19); await sleep(200); await shot(p, '23-door-open');
     }
-    await walkTo(p, side * 3, 17.4, 0.2); await aim(p, side * 3, 1.8, 18.45); await sleep(100);
-    await p.mouse.click(400, 300, { delay: 60 }); await sleep(120);
-    if (p === A) await shot(p, '24-turnstile-inside');
-    await p.waitForFunction('__game.session.views.get(__game.session.id).z > 19.2', { timeout: 3000 });
-    await walkTo(p, side * 3, 19.8); await walkTo(p, side * 4.7, p === A ? 20.6 : 19.8, 0.2); await sleep(400);
+    await walkTo(p, side * 3, 17.4, 0.2); await walkTo(p, side * 3, 19.8); await walkTo(p, side * 4.7, p === A ? 20.6 : 19.8, 0.2); await sleep(400);
     await grab(p, p === A ? 14 : 16);
     await walkTo(p, side * 0.7, 22, 0.2);
     await aim(p, 0, 2.3, 22);
   }));
+  // 关门开始解谜。手里拿着本间的道具，不会被收走
+  await walkTo(B, 1.4, 19.3, 0.12); await aim(B, 1.4, 2.5, 18.68); await sleep(200);
+  assert.ok(await B.$('#crosshair.target'), '对准门按钮时准星应点亮'); await B.mouse.click(400, 300, { delay: 60 }); await sleep(900);
+  assert.equal(await ev(A, '__game.doors.state.isShut(0)'), true); await shot(B, '24-door-shut');
+  await walkTo(B, 0.7, 22, 0.15); await aim(B, 0, 2.3, 22);
   const t0 = performance.now();
   await sleep(2200); await shot(A, '19-fogging');
   await A.waitForFunction('__game.levels[0].pane.ready', { timeout: 8000 });

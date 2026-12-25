@@ -75,7 +75,7 @@ const props = new Props(scene), turnstiles = new Turnstiles(scene), doors = new 
 useDoors(doors.state);
 const lens = new Lens(camera, $('hud'));
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
-const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), tuning: dev?.tuning ?? null });
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound: (samples, at, volume) => voice.playAt(samples, at, volume), tuning: dev?.tuning ?? null });
 let tunable = false, entering = false; // entering：刚连上，还没收到门的状态
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();

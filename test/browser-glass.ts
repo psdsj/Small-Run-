@@ -82,6 +82,7 @@ await run(async () => {
   await walkTo(B, 1.7, 20.8, 0.15); await grab(B, 26); await walkTo(B, 3.2, 23.2, 0.2); await aim(B, 3.2, 2, 25.1);
   await B.mouse.down(); await sleep(500); assert.equal(await ev(B, '__game.lens.seeing'), true); await shot(B, '27-lens');
   await B.mouse.up(); await sleep(400); assert.equal(await ev(B, '__game.lens.raised'), false); await putDown(B);
+  await A.waitForFunction("__game.levels[0].puzzle.msg.state === 'open'");
   const question = await ev<number[]>(A, '__game.levels[0].puzzle.msg.question');
   for (const [i, symbol] of question.entries()) {
     const x = await ev<number>(B, `__game.session.props.get(${17 + symbol}).x`), z = 22 + (i - 2) * 0.52;

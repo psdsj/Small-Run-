@@ -5,7 +5,7 @@ import type { FogGlassRun } from '../server/levels/fog-glass.ts';
 import type { LiveProp } from '../server/props.ts';
 import { Room } from '../server/room.ts';
 import { BUTTON, DOOR, DOOR_BUTTONS, GLASS, inside, SCREENS, SLOTS, TILES } from '../shared/levels/fog-glass/layout.ts';
-import { aimAt, FACE_SECONDS, FACES, WRONG_SECONDS } from '../shared/levels/fog-glass/puzzle.ts';
+import { aimAt, DRAW_SECONDS, FACE_SECONDS, FACES, WRONG_SECONDS } from '../shared/levels/fog-glass/puzzle.ts';
 import { SYMBOLS, trace } from '../shared/levels/fog-glass/symbols.ts';
 import { SLIDE_SECONDS } from '../shared/levels/level.ts';
 import type { ServerMsg } from '../shared/protocol.ts';
@@ -43,8 +43,10 @@ function setup(places: [number, number][] = [[-2, 22], [3, 22]], shut = true) {
   /** 按 B 房的门按钮，然后等门滑到位 */
   const toggle = () => { put(1, DOOR_BUTTONS[1].x, 19.3); look(DOOR_BUTTONS[1]); tap(1, Btn.Use); run(SLIDE_SECONDS); };
   places.forEach(([x, z], i) => put(i, x, z)); run(1);
-  if (shut) { toggle(); put(1, ...places[1]); run(0.05); }
-  return { toggle, room, ps, log, inner, puzzle, state, run, put, tiles, tap, look, place, press };
+  /** 关门并等题目抽完 */
+  const begin = () => { toggle(); run(DRAW_SECONDS + 0.1); };
+  if (shut) { begin(); put(1, ...places[1]); run(0.05); }
+  return { toggle, begin, room, ps, log, inner, puzzle, state, run, put, tiles, tap, look, place, press };
 }
 
 test('9 种图案各不超过 5 笔，都在画框内，镜像也不会和别的混淆', () => {
@@ -75,6 +77,18 @@ test('题目：关门才出题，开门就作废，再关换新的；5 个互不
     g.toggle(); assert.deepEqual([g.puzzle.state, g.puzzle.question], ['idle', null]);
   }
   assert.equal(seen.size, 9); assert.ok(all.size > 22);
+});
+
+test('抽题：门关好后持续 5 秒，这期间不发出题目、不能提交；中途开门就中止', () => {
+  const g = setup([[-2, 22], [3, 22]], false), sent = () => g.log.flatMap((m) => (m.t === 'puzzle' ? [m] : []));
+  g.log.length = 0; g.toggle(); g.run(0.1);
+  assert.equal(g.puzzle.state, 'drawing');
+  g.press(); assert.equal(g.puzzle.state, 'drawing', '抽题时不能提交');
+  g.run(DRAW_SECONDS - 1); assert.equal(g.puzzle.state, 'drawing');
+  for (const m of sent()) assert.equal(m.question, null, '抽完之前不能泄露题目');
+  g.run(1); assert.equal(g.puzzle.state, 'open'); assert.deepEqual(sent().at(-1)!.question, g.puzzle.question);
+  g.toggle(); g.toggle(); g.run(1); assert.equal(g.puzzle.state, 'drawing');
+  g.toggle(); g.run(DRAW_SECONDS + 1); assert.deepEqual([g.puzzle.state, g.puzzle.question], ['idle', null]);
 });
 
 test('B 房和玻璃都看不到屏幕正面；屏幕贴在玻璃上方的 A 房墙面', () => {
@@ -117,7 +131,7 @@ test('完整流程：提交后先弹 4 个表情再出结果；答错能改，�
   const b = g.tiles[q[4]]; g.put(1, 5.62, SLOTS[4].z); g.look(b); g.tap(1, Btn.Use); assert.equal(g.state(1).holding, -b.id);
   g.press(); assert.equal(puzzle.state, 'solved', '完成后拿走牌、再按按钮都不作废');
   g.tap(1, Btn.Drop); g.run(0.5);
-  g.toggle(); assert.equal(puzzle.state, 'idle'); g.toggle(); assert.equal(puzzle.state, 'open'); assert.deepEqual(puzzle.slots, [0, 0, 0, 0, 0]); g.run(0.5);
+  g.toggle(); assert.equal(puzzle.state, 'idle'); g.begin(); assert.equal(puzzle.state, 'open'); assert.deepEqual(puzzle.slots, [0, 0, 0, 0, 0]); g.run(0.5);
   for (const [i, t] of g.tiles.entries()) assert.ok(Math.hypot(t.x - t.spawn.x, t.z - t.spawn.z) < 0.05, `牌 ${i} 没回架子`);
 });
 
@@ -152,7 +166,7 @@ test('没放满就提交算错，过一会儿恢复；判定以按下那一刻�
 test('门开着时按提交没有反应；出结果途中开门也会中止', () => {
   const g = setup([[-2, 22], [3, 22]], false);
   g.press(); g.run(WAIT + 0.2); assert.equal(g.puzzle.state, 'idle');
-  g.toggle(); g.press(); assert.equal(g.puzzle.state, 'judging'); g.toggle(); g.run(WAIT); assert.equal(g.puzzle.state, 'idle');
+  g.begin(); g.press(); assert.equal(g.puzzle.state, 'judging'); g.toggle(); g.run(WAIT); assert.equal(g.puzzle.state, 'idle');
 });
 
 test('只有左键对准才放得进去：右键放下、扔过去都不入槽；槽里的牌撞不掉', () => {
@@ -169,14 +183,14 @@ test('只有左键对准才放得进去：右键放下、扔过去都不入槽�
 
 test('准星：槽只在拿着牌时亮，按钮在判定时不亮，隔着玻璃或太远都不亮', () => {
   const me = { x: 5.62, y: GROUND + 0.1, z: 0, h: 1.5 };
-  const aim = (p: { x: number; y: number; z: number }, tile: boolean, state: 'idle' | 'open' | 'judging' | 'wrong' | 'solved' = 'open', x = me.x) => {
+  const aim = (p: { x: number; y: number; z: number }, tile: boolean, state: 'idle' | 'drawing' | 'open' | 'judging' | 'wrong' | 'solved' = 'open', x = me.x) => {
     const at = { ...me, x, z: p.z };
     return aimAt(at, -Math.PI / 2, Math.atan2(p.y - at.y - eyeHeight(at.h), p.x - x), tile, state);
   };
   SLOTS.forEach((s, i) => { assert.deepEqual(aim(s, true), { on: 'slot', slot: i }); assert.equal(aim(s, false), null); });
   for (const tile of [true, false]) {
     assert.deepEqual(aim(BUTTON, tile), { on: 'button' }); assert.deepEqual(aim(BUTTON, tile, 'wrong'), { on: 'button' });
-    for (const state of ['idle', 'judging', 'solved'] as const) assert.notEqual(aim(BUTTON, tile, state)?.on, 'button');
+    for (const state of ['idle', 'drawing', 'judging', 'solved'] as const) assert.notEqual(aim(BUTTON, tile, state)?.on, 'button');
   }
   assert.equal(aim(BUTTON, false, 'open', 3), null); assert.equal(aim(SLOTS[2], true, 'open', -1), null);
 });

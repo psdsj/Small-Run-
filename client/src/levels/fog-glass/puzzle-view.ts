@@ -1,37 +1,31 @@
 // 谜题的画面：A 房玻璃上方的屏幕，B 房答案台上的槽和指示灯、结果显示器、提交按钮。状态用颜色和表情表示，不出现文字。
 import * as THREE from 'three';
-import { BUTTON, DISPLAY, SCREENS, SCREEN_SIZE, SLOTS, TILE_SIZE } from '../../../../shared/levels/fog-glass/layout.ts';
+import { BUTTON, DISPLAY, SLOTS, TILE_SIZE } from '../../../../shared/levels/fog-glass/layout.ts';
 import { aimAt } from '../../../../shared/levels/fog-glass/puzzle.ts';
 import { SYMBOLS } from '../../../../shared/levels/fog-glass/symbols.ts';
 import type { LevelServerMsg } from '../../../../shared/protocol.ts';
 import type { PropKind } from '../../../../shared/world/props.ts';
 import type { View } from '../../net/session.ts';
+import type { LevelContext } from '../level.ts';
 import { Confetti } from './confetti.ts';
 import { faceTexture, RIGHT, WAITING, WRONG } from './faces.ts';
+import { ScreenFlip } from './screen-flip.ts';
 import { symbolTexture } from './symbol-art.ts';
 
 type PuzzleMsg = Extract<LevelServerMsg, { t: 'puzzle' }>;
-const COLOR = { idle: '#8f8672', open: '#ffe9c0', judging: '#ffe9c0', wrong: '#ff5a3c', solved: '#7dff9a' }, EMPTY = '#39434d';
+const COLOR = { idle: '#8f8672', drawing: '#ffe9c0', open: '#ffe9c0', judging: '#ffe9c0', wrong: '#ff5a3c', solved: '#7dff9a' }, EMPTY = '#39434d';
 
 export class PuzzleView {
   private msg: PuzzleMsg = { t: 'puzzle', question: null, filled: SLOTS.map(() => false), state: 'idle', face: 0 };
-  private faces: THREE.CanvasTexture[]; private blank: THREE.CanvasTexture;
-  private screens: THREE.MeshBasicMaterial[]; private lamps: THREE.MeshBasicMaterial[];
+  private screens: ScreenFlip; private lamps: THREE.MeshBasicMaterial[];
 
   private emotes: THREE.CanvasTexture[]; // 4 个等待的表情，然后是对、错
   private emote: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; private age = 0; // 当前表情出现多久了
   private cap: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshLambertMaterial>;
   private confetti: Confetti;
 
-  constructor(scene: THREE.Scene) {
-    this.faces = SYMBOLS.map((_, i) => symbolTexture(i, '#ffffff', '#1b242c'));
-    this.blank = symbolTexture(null, '#ffffff', '#1b242c');
-    this.screens = SCREENS.map(({ x, y, z }) => {
-      const material = new THREE.MeshBasicMaterial({ map: this.blank }), face = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_SIZE - 0.04, SCREEN_SIZE - 0.04), material);
-      face.position.set(x - 0.002, y, z); face.rotation.y = -Math.PI / 2; // 朝向 A 房；平面是单面的，从背后看不见
-      scene.add(face);
-      return material;
-    });
+  constructor(scene: THREE.Scene, sound: LevelContext['sound']) {
+    this.screens = new ScreenFlip(scene, sound, SYMBOLS.map((_, i) => symbolTexture(i, '#ffffff', '#1b242c')), symbolTexture(null, '#ffffff', '#1b242c'));
     const dark = new THREE.MeshLambertMaterial({ color: '#26303a' });
     this.lamps = SLOTS.map(({ x, y, z, front }) => {
       const floor = y - TILE_SIZE / 2, w = TILE_SIZE + 0.08;
@@ -57,19 +51,17 @@ export class PuzzleView {
     const { state, face } = this.msg;
     if (msg.state !== state || msg.face !== face) this.age = 0;
     if (msg.state === 'solved' && state === 'judging') this.confetti.start(); // 完成之后才进来的人看不到彩纸
+    this.screens.receive(msg.state === 'drawing', msg.question);
     this.msg = msg;
   }
 
   canUse(me: View, held: PropKind | null) { return aimAt(me, me.yaw, me.pitch, held === 'tile', this.msg.state) !== null; }
 
   update(dt: number) {
-    const { question, filled, state } = this.msg;
+    const { filled, state } = this.msg;
     // 完成时稳定发绿光；放错时一明一暗
     const pulse = state === 'wrong' ? 0.6 + 0.4 * Math.sin(performance.now() / 110) : 1;
-    this.screens.forEach((m, i) => {
-      m.map = question ? this.faces[question[i]] : this.blank;
-      m.color.set(state === 'solved' ? COLOR.solved : COLOR.open);
-    });
+    this.screens.update(dt, state === 'solved' ? COLOR.solved : COLOR.open);
     this.lamps.forEach((m, i) => { m.color.set(filled[i] || state === 'solved' ? COLOR[state] : EMPTY).multiplyScalar(pulse); });
 
     this.age += dt;

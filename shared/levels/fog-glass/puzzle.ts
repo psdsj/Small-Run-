@@ -2,12 +2,14 @@
 // 这里只有状态和判定，不含随机数；出题由服务器传入。
 import { aimOff, BUTTON_SLACK } from '../../player/interact.ts';
 import { eyeHeight, TICK } from '../../player/sim.ts';
-import { inZone } from '../level.ts';
+import { inZone, SLIDE_SECONDS } from '../level.ts';
 import { BUTTON, ROOM_ZONES, SLOTS, TILES } from './layout.ts';
 
-/** idle：门开着，没有在解谜；open：作答中；judging：已提交，正在逐个弹出表情；wrong：结果不对，显示一会儿后回到 open；solved：完成 */
-export type PuzzleState = 'idle' | 'open' | 'judging' | 'wrong' | 'solved';
+/** idle：门开着或正在关，没有在解谜；drawing：门关好了，屏幕正在快速翻动抽题；open：作答中；judging：已提交，正在逐个弹出表情；wrong：结果不对，显示一会儿后回到 open；solved：完成 */
+export type PuzzleState = 'idle' | 'drawing' | 'open' | 'judging' | 'wrong' | 'solved';
 
+/** 抽题多久后定格（秒） */
+export const DRAW_SECONDS = 5;
 /** 出结果前弹出几个表情，每个多久；错误的结果显示多久（秒） */
 export const FACES = 4, FACE_SECONDS = 0.8, WRONG_SECONDS = 5;
 
@@ -26,13 +28,16 @@ export function aimAt(me: { x: number; y: number; z: number; h: number }, yaw: n
 const canSubmit = (state: PuzzleState) => state === 'open' || state === 'wrong';
 
 export class Puzzle {
-  /** 从左到右的图案编号。门开着时没有题目，屏幕是黑的 */
+  /** 从左到右的图案编号。门开着时没有题目，屏幕是黑的。关门时就定好了，抽完才公布，见 shown */
   question: number[] | null = null;
   /** 各槽里牌的物品编号，0 = 空 */
   slots: number[] = SLOTS.map(() => 0);
   state: PuzzleState = 'idle';
   private correct = false; // 提交那一刻的判定，之后再动牌也不影响
   private ticks = 0;       // 进入当前状态多久了
+
+  /** 可以告诉玩家的题目；抽题期间不能提前发出去 */
+  get shown() { return this.state === 'idle' || this.state === 'drawing' ? null : this.question; }
 
   /** 正在显示第几个表情 */
   get face() { return this.state === 'judging' ? Math.min(FACES - 1, Math.floor(this.ticks / TICK / FACE_SECONDS)) : 0; }
@@ -64,12 +69,14 @@ export class Puzzle {
   /** 推进一个 tick */
   step() {
     this.ticks++;
-    if (this.state === 'judging' && this.ticks >= FACES * FACE_SECONDS * TICK) this.enter(this.correct ? 'solved' : 'wrong');
+    if (this.state === 'idle' && this.question && this.ticks >= SLIDE_SECONDS * TICK) this.enter('drawing');
+    else if (this.state === 'drawing' && this.ticks >= DRAW_SECONDS * TICK) this.enter('open');
+    else if (this.state === 'judging' && this.ticks >= FACES * FACE_SECONDS * TICK) this.enter(this.correct ? 'solved' : 'wrong');
     else if (this.state === 'wrong' && this.ticks >= WRONG_SECONDS * TICK) this.enter('open');
   }
 
-  /** 门关上：开始解谜。槽清空，牌由服务器放回架子 */
-  start(question: number[]) { this.question = question; this.slots = SLOTS.map(() => 0); this.enter('open'); }
+  /** 门开始关：等门滑到位再抽题。槽清空，牌由服务器放回架子 */
+  start(question: number[]) { this.question = question; this.slots = SLOTS.map(() => 0); this.enter('idle'); }
 
   /** 门打开：不管做到哪一步都中止，屏幕变黑，不能提交 */
   stop() { this.question = null; this.enter('idle'); }

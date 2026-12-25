@@ -51,7 +51,7 @@ export class FogGlassView implements LevelView {
   private lamps: THREE.PointLight[] = [];
   private puzzle: PuzzleView;
 
-  constructor({ scene, send, tuning: root }: LevelContext) {
+  constructor({ scene, send, sound, tuning: root }: LevelContext) {
     this.panel = DEV_TOOLS && root ? createTuningPanel(root, (key, value) => send({ t: 'tune', key, value })) : null;
     const texture = (w: number, h: number) => {
       const t = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat);
@@ -68,7 +68,7 @@ export class FogGlassView implements LevelView {
     mesh.rotation.y = -Math.PI / 2; // 贴图的 u 沿 +Z
     mesh.position.set(0, GLASS.y + GLASS.h / 2, GLASS.z);
     scene.add(mesh);
-    this.puzzle = new PuzzleView(scene);
+    this.puzzle = new PuzzleView(scene, sound);
     // 每间顶上一盏常亮的灯，夜里也能写字
     for (const { side } of ROOMS) {
       const lamp = new THREE.PointLight('#fff0d8', lighting.roomLamp, 10, 1.2), shade = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), new THREE.MeshBasicMaterial({ color: '#fff6e2' }));

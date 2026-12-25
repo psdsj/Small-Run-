@@ -37,7 +37,7 @@ export class PuzzleRun {
   }
 
   private get message(): LevelServerMsg {
-    const { question, slots, state, face } = this.puzzle;
+    const { shown: question, slots, state, face } = this.puzzle;
     return { t: 'puzzle', question, filled: slots.map((id) => id !== 0), state, face };
   }
 

@@ -1,6 +1,6 @@
 // 近距离语音。声音经 WebRTC 在玩家之间直接传输，游戏服务器只转交协商消息；
 // 距离衰减、变闷、左右声道和对讲机音效都在听的一方计算。
-import { sightBlocked } from '../../../shared/world/map.ts';
+import { roomAt, sightBlocked } from '../../../shared/world/map.ts';
 
 export type MicState = 'on' | 'muted' | 'denied' | 'insecure' | 'pending';
 type Signal = { nonce: number; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit | null };
@@ -8,6 +8,8 @@ interface Pos { x: number; y: number; z: number; yaw: number }
 /** sealed：与听者不在同一个隔音空间，完全听不到 */
 type Speaker = Pos & { sealed: boolean };
 
+/** 音效的采样率 */
+export const SOUND_RATE = 44100;
 const LOSS_WINDOW = 5; // 丢包率取最近几次采样的合计；一秒只有约 50 个包，单次采样跳动太大
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -20,6 +22,12 @@ export function attenuation(d: number) {
 /** [原版] 声音变闷的程度：10m 为 0.5，20m 为 1；说话的人背对听者时再加 0.6。隔着障碍物是另加的。 */
 export function muffle(d: number, facingAway: number, blocked: boolean) {
   return clamp01(clamp01(d / 20) + 0.6 * facingAway + (blocked ? 0.45 : 0));
+}
+
+/** 声音在听者的左边还是右边，-0.8–0.8 */
+function side(ears: Pos, x: number, z: number) {
+  const dx = x - ears.x, dz = z - ears.z, d = Math.hypot(dx, dz);
+  return d < 0.3 ? 0 : (dx * Math.cos(ears.yaw) - dz * Math.sin(ears.yaw)) / d * 0.8;
 }
 
 interface Peer {
@@ -50,6 +58,7 @@ export class Voice {
   private ice: RTCIceServer[] = [];
   private buffer = new Float32Array(512);
   private radioWas = 0;
+  private ears: Pos | null = null; // 上一帧听者的位置
   private losses: { lost: number; received: number }[] = [];
   private send: (to: number, data: Signal) => void;
 
@@ -119,12 +128,9 @@ export class Voice {
   /** 每帧调用：按位置调整每个人的声音。 */
   update(scene: VoiceScene) {
     if (!this.ctx) return;
-    const now = this.ctx.currentTime, { ears } = scene;
+    const now = this.ctx.currentTime, ears = this.ears = scene.ears;
     const set = (param: AudioParam, v: number) => param.setTargetAtTime(v, now, 0.06);
-    const panTo = (x: number, z: number) => {
-      const dx = x - ears.x, dz = z - ears.z, d = Math.hypot(dx, dz);
-      return d < 0.3 ? 0 : (dx * Math.cos(ears.yaw) - dz * Math.sin(ears.yaw)) / d * 0.8;
-    };
+    const panTo = (x: number, z: number) => side(ears, x, z);
     this.myLevel = this.mic === 'on' ? this.meter(this.myMeter, this.myLevel) : 0;
 
     // 离我最近、能听到的那台对讲机
@@ -187,7 +193,7 @@ export class Voice {
 
   stop() {
     this.closeAll();
-    this.track?.stop(); this.track = null; this.myMeter = null; this.mic = 'pending'; this.radioWas = 0;
+    this.track?.stop(); this.track = null; this.myMeter = null; this.mic = 'pending'; this.radioWas = 0; this.ears = null;
   }
 
   private async offer(id: number) {
@@ -239,6 +245,18 @@ export class Voice {
     for (const v of this.buffer) sum += v * v;
     const now = clamp01((Math.sqrt(sum / this.buffer.length) - 0.008) * 8);
     return last + (now - last) * (now > last ? 0.5 : 0.15);
+  }
+
+  /** 在某处播放一段音效，传播规则与说话一样 */
+  playAt(samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number) {
+    const { ctx, ears } = this;
+    if (!ctx || !ears || ctx.state !== 'running' || roomAt(at.x, at.y, at.z) !== roomAt(ears.x, ears.y, ears.z)) return;
+    const loud = volume * attenuation(Math.hypot(at.x - ears.x, at.y - ears.y, at.z - ears.z));
+    if (loud < 0.005) return;
+    const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+    source.buffer = ctx.createBuffer(1, samples.length, SOUND_RATE); source.buffer.copyToChannel(samples, 0);
+    gain.gain.value = loud; pan.pan.value = side(ears, at.x, at.z);
+    source.connect(gain).connect(pan).connect(this.master); source.start();
   }
 
   /** 对讲机开始/结束发话时的提示音 */

@@ -4,8 +4,8 @@ import { propSpawns } from '../../../shared/world/map.ts';
 import type { PropKind } from '../../../shared/world/props.ts';
 import { lensAtEye } from '../world/lens.ts';
 import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
-import { carryPoint } from '../../../shared/player/interact.ts';
-import { type Body, Btn, CROUCH_H, type Command, createState, DT, type PlayerState, type PropCollider, stepPlayer } from '../../../shared/player/sim.ts';
+import { reachOut } from '../../../shared/world/ball.ts';
+import { type Body, Btn, carryPoint, CROUCH_H, type Command, createState, DT, type PlayerState, type PropCollider, stepPlayer } from '../../../shared/player/sim.ts';
 
 const INTERP_DELAY = 100;     // 远端玩家显示在多少毫秒之前
 const RESYNC = 250;           // 播放进度偏差超过这么多毫秒就直接跳过去
@@ -185,7 +185,7 @@ export class Session {
       // 自己抓/放要立即反映，别人的则跟随插值时间线
       const now = latest[i][4], holder = now === this.id ? now : shown === this.id ? 0 : shown;
       const carrier = this.views.get(holder);
-      const pos = carrier ? carryPoint(carrier, r, kind !== 'ball') : { x: lerp(a[1], x, k), y: lerp(a[2], y, k), z: lerp(a[3], z, k) };
+      const pos = carrier ? reachOut(carrier, carryPoint(carrier, r, kind !== 'ball'), r) : { x: lerp(a[1], x, k), y: lerp(a[2], y, k), z: lerp(a[3], z, k) };
       const wiping = carrier && kind === 'cloth' ? touching(carrier) : null;
       if (carrier) pos.x = stopAtGlass(carrier, pos.x, kind === 'cloth' ? 0.05 : r);
       if (wiping) Object.assign(pos, { x: stopAtGlass(carrier!, wiping.x, 0.05), y: wiping.y, z: wiping.z });

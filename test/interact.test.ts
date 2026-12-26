@@ -285,3 +285,52 @@ test('别人抱着的球会把人慢慢挤开', () => {
   assert.ok(Math.hypot(b.x - s.x, b.z - s.z) > b.r + RADIUS - 0.02);
   assert.equal(g.state(0).holding, -4);
 });
+
+/** 0 号拿着东西站在第一关 A 房门外，正对门洞；门洞上沿离地 2.4 米 */
+function atDoor(load: number, buttons = 0, offset = 0) {
+  const g = setup(2), s = g.state(0);
+  if (load > 0) { s.holding = load; g.state(1).held = 1; } else { s.holding = load; liveProps(g)[-load - 1].holder = 1; }
+  Object.assign(s, { x: -3 + offset, y: GROUND, z: 16 });
+  g.players[0].cmd = { buttons, mx: 0, mz: 0, yaw: Math.PI, pitch: 0 }; g.run(0.5);
+  return { g, s };
+}
+
+test('举着大球进不了门，放低就能进；小球和小件举着也能进', () => {
+  const walk = (load: number, buttons: number, offset = 0) => {
+    const { g, s } = atDoor(load, buttons, offset), b = liveProps(g)[-load - 1];
+    g.players[0].cmd.mz = 1;
+    for (let i = 0; i < 180; i++) {
+      g.run(1 / 60);
+      // 门楣：z 18.25–18.65，下沿离地 2.4 米
+      const dz = Math.max(0, Math.abs(b.z - 18.45) - 0.2), dy = Math.max(0, GROUND + 2.4 - b.y);
+      if (Math.abs(b.x + 3) < 0.9) assert.ok(Math.hypot(dz, dy) > b.r - 0.02, `物品 ${load} 嵌进门楣：${b.y - GROUND} ${b.z}`);
+    }
+    assert.equal(s.holding, load);
+    return s.z;
+  };
+  for (const offset of [0, 0.3]) assert.ok(walk(-6, Btn.RaiseL, offset) < 18, '举着大球不应穿过门楣');
+  assert.ok(walk(-6, 0) > 19.5, '抱在身前应能进门');
+  assert.ok(walk(-6, 0, 0.45) > 19.5, '蹭到门框应能顺着滑进去');
+  for (const load of [-4, -8, -11]) assert.ok(walk(load, Btn.RaiseL) > 19.5, `物品 ${load}`);
+});
+
+test('大球顶在门外后放低，不用后退就能进门；站在门洞里举不起来，也不会卡住', () => {
+  const { g, s } = atDoor(-6, Btn.RaiseL), cmd = g.players[0].cmd;
+  cmd.mz = 1; g.run(2); assert.ok(s.z < 18);
+  cmd.buttons = 0; g.run(2); assert.ok(s.z > 19.5, `放低后没进去：${s.z}`);
+  Object.assign(s, { x: -3, z: 18.45, vz: 0 }); cmd.mz = 0; cmd.buttons = Btn.RaiseL; g.run(1);
+  const b = liveProps(g)[5];
+  assert.ok(b.y + b.r < GROUND + 2.42 || Math.abs(b.z - 18.45) > 0.2, '球穿进了门楣');
+  assert.ok(Math.abs(s.z - 18.45) < 0.3, '不应被弹开');
+  cmd.mz = 1; cmd.buttons = 0; g.run(2); assert.ok(s.z > 19.5, '出不来');
+});
+
+test('举着队友过不了门；抱着球走上楼梯不受影响，正对着墙会停下', () => {
+  const a = atDoor(2); a.g.players[0].cmd.mz = 1; a.g.run(3);
+  assert.ok(a.s.z < 18.1, `队友穿过了门楣：${a.s.z}`); assert.equal(a.s.holding, 2);
+  const { g, s } = atDoor(-6), cmd = g.players[0].cmd, b = liveProps(g)[5];
+  Object.assign(s, { x: 7.5, y: GROUND, z: -8 }); Object.assign(cmd, { yaw: -Math.PI / 2, mz: 1 }); g.run(4.5);
+  assert.ok(s.y > GROUND + 1.9, `没走上楼梯：${s.x} ${s.y}`);
+  Object.assign(s, { x: 0, y: GROUND, z: -13 }); cmd.yaw = 0; g.run(3); // 红色高台的南面在 z = -16
+  assert.ok(b.z - b.r > -16.02 && s.z > -16 + b.r * 2 && s.z < -14, JSON.stringify([s.z, b.z]));
+});

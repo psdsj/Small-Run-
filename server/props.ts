@@ -1,7 +1,7 @@
 // 可抓取的物品：服务器权威的简单物理，一律当作球体处理。
-import { propSpawns, shutGates, solidsNear } from '../shared/world/map.ts';
+import { pushOut, reachOut } from '../shared/world/ball.ts';
+import { propSpawns } from '../shared/world/map.ts';
 import type { PropSpawn } from '../shared/world/props.ts';
-import { probe } from '../shared/world/solid.ts';
 import { terrainHeight, WATER } from '../shared/world/terrain.ts';
 import type { PropBody } from '../shared/player/interact.ts';
 import { DT, type PlayerState, touchProp } from '../shared/player/sim.ts';
@@ -18,29 +18,10 @@ export const createProps = (): LiveProp[] => propSpawns.map((s, i) => ({
 }));
 
 /** 推出障碍物并反弹，返回是否接触到东西。 */
-function collide(b: LiveProp) {
-  let touching = false;
-  const hit = (nx: number, ny: number, nz: number, depth: number) => {
-    b.x += nx * depth; b.y += ny * depth; b.z += nz * depth;
-    const vn = b.vx * nx + b.vy * ny + b.vz * nz;
-    if (vn < 0) { const k = vn < -1 ? 1 + BOUNCE : 1; b.vx -= k * vn * nx; b.vy -= k * vn * ny; b.vz -= k * vn * nz; }
-    touching = true;
-  };
-  for (const s of [...solidsNear(b.x, b.z), ...shutGates()]) {
-    if (b.y - b.r >= s.y1 || b.y + b.r <= s.y0) continue;
-    const c = probe(s, b.x, b.z), side = Math.max(0, c.dist);
-    const dy = b.y > c.top ? b.y - c.top : b.y < s.y0 ? b.y - s.y0 : 0;
-    const d = Math.hypot(side, dy);
-    if (d >= b.r) continue;
-    if (d > 1e-6) hit(c.nx * side / d, dy / d, c.nz * side / d, b.r - d);
-    else if (c.top - b.y < -c.dist) hit(0, 1, 0, c.top - b.y + b.r);
-    else hit(c.nx, 0, c.nz, b.r - c.dist);
-  }
-  const e = 0.3, gx = (terrainHeight(b.x + e, b.z) - terrainHeight(b.x - e, b.z)) / (2 * e), gz = (terrainHeight(b.x, b.z + e) - terrainHeight(b.x, b.z - e)) / (2 * e);
-  const n = 1 / Math.hypot(gx, 1, gz), depth = b.r - (b.y - terrainHeight(b.x, b.z)) * n;
-  if (depth > 0) hit(-gx * n, n, -gz * n, depth);
-  return touching;
-}
+const collide = (b: LiveProp) => pushOut(b, (nx, ny, nz) => {
+  const vn = b.vx * nx + b.vy * ny + b.vz * nz;
+  if (vn < 0) { const k = vn < -1 ? 1 + BOUNCE : 1; b.vx -= k * vn * nx; b.vy -= k * vn * ny; b.vz -= k * vn * nz; }
+});
 
 export function stepProp(b: LiveProp, players: Iterable<PlayerState>) {
   // 走路能把球踢开
@@ -97,10 +78,8 @@ export function collideProps(props: LiveProp[], players: Map<number, PlayerState
   }
 }
 
-/** 从持有者身上一点点移到目标位置，这样隔着墙也塞不过去。 */
+/** 从持有者身上伸到目标位置，隔着墙塞不过去。 */
 export function placeProp(b: LiveProp, from: PlayerState, to: { x: number; y: number; z: number }) {
-  const x = from.x, y = from.y + from.h * 0.6, z = from.z, n = 6;
-  b.x = x; b.y = y; b.z = z; b.vx = b.vy = b.vz = 0;
-  for (let i = 0; i < n; i++) { b.x += (to.x - x) / n; b.y += (to.y - y) / n; b.z += (to.z - z) / n; collide(b); }
+  Object.assign(b, reachOut(from, to, b.r));
   b.vx = b.vy = b.vz = 0; b.asleep = false;
 }

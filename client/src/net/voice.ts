@@ -247,10 +247,10 @@ export class Voice {
     return last + (now - last) * (now > last ? 0.5 : 0.15);
   }
 
-  /** 在某处播放一段音效，传播规则与说话一样 */
-  playAt(samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number) {
+  /** 在某处播放一段音效，传播规则与说话一样。throughWalls：不受隔音房间限制，给墙上的门用，门里门外都听得到 */
+  playAt(samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number, throughWalls = false) {
     const { ctx, ears } = this;
-    if (!ctx || !ears || ctx.state !== 'running' || roomAt(at.x, at.y, at.z) !== roomAt(ears.x, ears.y, ears.z)) return;
+    if (!ctx || !ears || ctx.state !== 'running' || (!throughWalls && roomAt(at.x, at.y, at.z) !== roomAt(ears.x, ears.y, ears.z))) return;
     const loud = volume * attenuation(Math.hypot(at.x - ears.x, at.y - ears.y, at.z - ears.z));
     if (loud < 0.005) return;
     const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { carryPoint, LONG_PRESS, WINDUP } from '../../../shared/player/interact.ts';
+import { LONG_PRESS, WINDUP } from '../../../shared/player/interact.ts';
 import { solidsNear } from '../../../shared/world/map.ts';
 import { probe } from '../../../shared/world/solid.ts';
 import { terrainHeight, WATER } from '../../../shared/world/terrain.ts';
-import { Btn, CROUCH_H, DAZE_FALL, DAZE_TIME, eyeHeight, isSwimming, STAND_H } from '../../../shared/player/sim.ts';
+import { Btn, carryPoint, CROUCH_H, DAZE_FALL, DAZE_TIME, eyeHeight, isSwimming, STAND_H } from '../../../shared/player/sim.ts';
 import * as P from './poses.ts';
 import { lensAtEye } from '../world/lens.ts';
 import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
@@ -106,8 +106,8 @@ function label(name: string) {
   return tag;
 }
 
-/** grip：捧小件时手心离中线多远；球和空手为 0 */
-interface Held { r: number; grip: number; cloth: boolean; lens: boolean }
+/** grip：捧小件时手心离中线多远；球和空手为 0。shift：东西顶到墙时，被推离平时位置多远（世界坐标），手要跟着 */
+interface Held { r: number; grip: number; cloth: boolean; lens: boolean; shift: { x: number; y: number; z: number } }
 
 /** 身旁某处脚下的高度，只算不高于自己的 */
 function groundAt(v: View, dx: number, dz: number) {
@@ -297,6 +297,7 @@ export class Avatar {
     // 第一人称坐着时，影子的臀部也后移：贴地处的阴影有条纹，要让可见的那个臀部盖住
     if (near || (sit && this.near.root.visible)) rig.belly.position.z += NEAR_BACK;
     const touch = !v.holding || held.cloth ? touching(v) : null;
+    const shift = v3(held.shift.x, held.shift.y, held.shift.z).applyAxisAngle(UP, -this.root.rotation.y);
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, foot = joint(pose, P.FOOT[i]), { tip } = rig.legs[i];
       foot.y += ANKLE;
@@ -317,14 +318,14 @@ export class Avatar {
         elbow.set(side * 0.4, chest.y + 0.02, -0.08).applyAxisAngle(UP, twist);
       } else if (held.grip) {
         const at = carryPoint(carrier, holdRadius, true);
-        goal.set(side * held.grip, at.y - 0.03, at.z + 0.03).applyAxisAngle(UP, twist);
+        goal.set(side * held.grip, at.y - 0.03, at.z + 0.03).applyAxisAngle(UP, twist).add(shift);
         elbow.lerp(v3(side * 0.44, chest.y + 0.11, 0), v.lift).applyAxisAngle(UP, twist);
       } else if (v.holding) {
         const r = holdRadius || 0.2, at = carryPoint(carrier, r);
         if (holdRadius) goal.set(side * Math.min(r, 0.4) * (1 - v.lift * 0.35), at.y - r * mixed(0.35, 0.8, v.lift), at.z + r * 0.3 * (1 - v.lift) + wind * 0.2 * v.lift);
         else goal.set(side * 0.2, v.h + 0.08, 0); // 托住队友的脚
         elbow.lerp(v3(side * (0.44 + 0.06 * wind), chest.y + 0.11 + 0.3 * wind, -0.43 * wind), holdRadius ? v.lift : 1);
-        goal.applyAxisAngle(UP, twist); elbow.applyAxisAngle(UP, twist);
+        goal.applyAxisAngle(UP, twist).add(shift); elbow.applyAxisAngle(UP, twist);
       } else if (raise && point) { // 边举手边指：侧平举，学飞机
         goal.set(side * (near ? 0.69 : 0.61), eye + (near ? -0.2 : -0.34), near ? 0.08 : 0);
         elbow.set(side * 0.34, chest.y - 0.02, 0.08);

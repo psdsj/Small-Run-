@@ -1,7 +1,7 @@
 // 角色控制器。纯函数式的固定步长模拟：服务器用它做权威计算，客户端用它做预测和回放。
 // 不要在这里引入随机数、时钟或渲染相关的东西。
 import { spawnPoint } from '../world/island.ts';
-import { shutGates, solidsNear } from '../world/map.ts';
+import { propSpawns, shutGates, solidsNear } from '../world/map.ts';
 import { probe } from '../world/solid.ts';
 import { terrainHeight, WATER, environmentAt } from '../world/terrain.ts';
 
@@ -34,6 +34,8 @@ const SLIDE_SPEED = 3;
 const STANCE_RATE = 4;         // 身高变化 m/s
 const PUSH_SPEED = 1.5;        // 玩家互相挤开的速度；小于步行速度，因此不会被人堵死
 const PROP_TOP = 0.1;          // 脚底不低于物品顶面这么多，才算在它上面；走路碰到小件是踢开，不会迈上去
+const TOOL_REACH = 0.52;       // 小件捧在身前多远
+const BALL_GIVE = 0.2;         // 抱着的球顶到墙时可以往怀里压多少
 const PROP_FOOTING = 0.8;      // 离物品中心不超过半径的这个比例才站得住，再偏就滑下来
 
 /** [原版] 眼睛离脚底的高度：站 1.35、蹲 0.92、坐 0.84 */
@@ -150,6 +152,62 @@ export function ceiling(s: PlayerState) {
   return y;
 }
 
+interface Holder { x: number; y: number; z: number; h: number; yaw: number; lift: number }
+
+/**
+ * 被搬运者的位置：r 为物品半径时返回物品中心；r 为 0 时返回被抱玩家的脚底。
+ * 物品可在身前（lift 0）和头顶（lift 1）之间切换；玩家和原版一样始终举在头顶。
+ * tool：球以外的小件，捧得比球高、比球远，平视时也看得见。
+ */
+export function carryPoint(c: Holder, r: number, tool = false) {
+  if (!r) return { x: c.x, y: c.y + c.h + 0.05, z: c.z };
+  if (tool) {
+    const f = TOOL_REACH * (1 - c.lift), low = eyeHeight(c.h) - 0.32, high = c.h + 0.3;
+    return { x: c.x - Math.sin(c.yaw) * f, y: c.y + low + (high - low) * c.lift, z: c.z - Math.cos(c.yaw) * f };
+  }
+  const front = (0.27 + r) * (1 - c.lift), low = c.h * 0.5, high = c.h + r + 0.04;
+  return { x: c.x - Math.sin(c.yaw) * front, y: c.y + low + (high - low) * c.lift, z: c.z - Math.cos(c.yaw) * front };
+}
+
+/** 抱着的东西占据的空间：物品是球，队友是头顶上的圆柱。空手为 null。give：碰到墙时可以往怀里收多少，收完才挡住人。 */
+function loadOf(s: PlayerState, yaw: number, others: Map<number, Body>) {
+  if (s.holding > 0) {
+    const o = others.get(s.holding);
+    if (!o) return null;
+    const at = carryPoint({ ...s, yaw }, 0);
+    return { x: at.x, z: at.z, r: RADIUS, mid: null, y0: at.y, y1: at.y + o.h, give: 0 };
+  }
+  if (!s.holding) return null;
+  const { r, kind } = propSpawns[-s.holding - 1], tool = kind !== 'ball', at = carryPoint({ ...s, yaw }, r, tool);
+  return { x: at.x, z: at.z, r, mid: at.y, y0: at.y - r, y1: at.y + r, give: (tool ? TOOL_REACH : BALL_GIVE) * (1 - s.lift) };
+}
+
+/** 抱着的东西嵌进墙、门或门楣多深（水平方向），以及退出来的方向。没碰到时 depth 为 0。 */
+function loadHit(s: PlayerState, yaw: number, others: Map<number, Body>) {
+  const l = loadOf(s, yaw, others), hit = { depth: 0, nx: 0, nz: 0 };
+  if (!l) return hit;
+  for (const list of [solidsNear(l.x, l.z), shutGates()]) for (const o of list) {
+    if (l.y1 <= o.y0 + 0.001 || l.y0 >= o.y1 - 0.001) continue;
+    const c = probe(o, l.x, l.z);
+    // 比中心矮的不算：抱着大球照样能上台阶，球会被抬起来
+    if ((l.mid ?? l.y0 + STEP) >= c.top) continue;
+    const under = l.mid === null ? 0 : Math.max(0, o.y0 - l.mid);
+    const depth = Math.sqrt(Math.max(0, l.r * l.r - under * under)) - c.dist - l.give;
+    if (depth > hit.depth) { hit.depth = depth; hit.nx = c.nx; hit.nz = c.nz; }
+  }
+  return hit;
+}
+
+/** 抱着的东西离上方最近的天花板还有多远。 */
+function loadHeadroom(s: PlayerState, yaw: number, others: Map<number, Body>) {
+  const l = loadOf(s, yaw, others);
+  let room = Infinity;
+  if (l) for (const o of solidsNear(l.x, l.z)) {
+    if (o.y0 >= l.y1 - 0.05 && o.y0 - l.y1 < room && probe(o, l.x, l.z).dist < l.r - 0.02) room = o.y0 - l.y1;
+  }
+  return Math.max(0, room);
+}
+
 /** 某处的上坡方向；坡不陡或在水下时返回 null。 */
 function steepAt(x: number, z: number) {
   const e = 0.25, gx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e), gz = (terrainHeight(x, z + e) - terrainHeight(x, z - e)) / (2 * e);
@@ -163,7 +221,9 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
   const has = (b: number) => (cmd.buttons & b) !== 0, swimming = isSwimming(s);
 
   const up = s.holding && has(Btn.RaiseL | Btn.RaiseR) ? 1 : 0;
+  const lift = s.lift, stuck = loadHit(s, cmd.yaw, others).depth;
   s.lift += Math.max(-LIFT_RATE * DT, Math.min(LIFT_RATE * DT, up - s.lift));
+  if (s.lift > lift && loadHit(s, cmd.yaw, others).depth > stuck + 1e-6) s.lift = lift; // 站在门楣底下举不起来
 
   // 被抱着：位置由搬运者决定（见服务器 placeCarried），自己只能转头、挥手、改变姿势
   if (s.held) {
@@ -179,7 +239,7 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
   const sit = has(Btn.Sit) && !moving;
   const target = swimming ? STAND_H : sit ? SIT_H : has(Btn.Crouch) ? CROUCH_H : STAND_H;
   if (target < s.h) s.h = Math.max(target, s.h - STANCE_RATE * DT);
-  else if (target > s.h) s.h = Math.max(s.h, Math.min(target, s.h + STANCE_RATE * DT, ceiling(s) - s.y));
+  else if (target > s.h) s.h = Math.max(s.h, Math.min(target, s.h + STANCE_RATE * DT, ceiling(s) - s.y, s.h + loadHeadroom(s, cmd.yaw, others)));
 
   // 水平速度
   let len = Math.hypot(cmd.mx, cmd.mz);
@@ -215,7 +275,7 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     const up = s.vx * wall.x + s.vz * wall.z;
     if (up > 0) { s.vx -= up * wall.x; s.vz -= up * wall.z; }
   }
-  const down = sliding ? SLIDE_SPEED * DT : 0;
+  const down = sliding ? SLIDE_SPEED * DT : 0, jammed = loadHit(s, cmd.yaw, others).depth;
   slide(s, s.vx * DT - (sliding?.x ?? 0) * down, s.vz * DT - (sliding?.z ?? 0) * down);
   const { x: center, edge } = environmentAt(s.x);
   s.x = Math.max(center - edge, Math.min(center + edge, s.x)); s.z = Math.max(-edge, Math.min(edge, s.z));
@@ -249,13 +309,22 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     }
   }
 
+  // 抱着的东西顶到墙或门楣，人也过不去。只挡住“嵌得更深”的移动：转身或门关上时已经嵌进去的，照样能走出来
+  for (let pass = 0; pass < 3; pass++) {
+    const c = loadHit(s, cmd.yaw, others), push = c.depth - jammed;
+    if (push <= 1e-9) break;
+    const vn = s.vx * c.nx + s.vz * c.nz;
+    if (vn < 0) { s.vx -= c.nx * vn; s.vz -= c.nz * vn; }
+    slide(s, c.nx * push, c.nz * push);
+  }
+
   // 垂直方向
   const wasGrounded = s.grounded, prevY = s.y;
   s.vy = Math.max(-MAX_FALL, s.vy - GRAVITY * DT);
   let y = prevY + s.vy * DT;
   if (s.vy > 0) {
-    const roof = ceiling(s);
-    if (y + s.h > roof) { y = Math.max(prevY, roof - s.h); s.vy = 0; }
+    const top = Math.min(ceiling(s) - s.h, s.y + loadHeadroom(s, cmd.yaw, others));
+    if (y > top) { y = Math.max(prevY, top); s.vy = 0; }
   }
   s.grounded = false; s.ride = 0;
   if (s.vy <= 0) {

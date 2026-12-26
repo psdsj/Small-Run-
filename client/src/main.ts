@@ -3,12 +3,14 @@ import { LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '.
 import { propSpawns, roomAt, shutGates, solidsNear, useDoors } from '../../shared/world/map.ts';
 import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
-import { Btn, eyeHeight } from '../../shared/player/sim.ts';
+import { Btn, carryPoint, eyeHeight } from '../../shared/player/sim.ts';
+import { reachOut } from '../../shared/world/ball.ts';
 import { COLORS, MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
 import { DEV_TOOLS } from '../../shared/flags.ts';
 import { createDevTools } from './dev-tools.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
+import type { LevelContext } from './levels/level.ts';
 import { Lens } from './world/lens.ts';
 import { GRIP } from './world/prop-models.ts';
 import { Props } from './world/props.ts';
@@ -71,11 +73,12 @@ applyQuality();
 let fps = 60;
 let net: Net | null = null, session: Session | null = null, roster: RosterEntry[] = [];
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
-const props = new Props(scene), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene);
+const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
+const sound: LevelContext['sound'] = (samples, at, volume) => voice.playAt(samples, at, volume);
+const props = new Props(scene, sound), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene, (samples, at, volume) => voice.playAt(samples, at, volume, true));
 useDoors(doors.state);
 const lens = new Lens(camera, $('hud'));
-const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
-const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound: (samples, at, volume) => voice.playAt(samples, at, volume), tuning: dev?.tuning ?? null });
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null });
 let tunable = false, entering = false; // entering：刚连上，还没收到门的状态
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
@@ -267,11 +270,11 @@ addEventListener('beforeunload', (e) => { if (session) e.preventDefault(); });
 announcePage();
 
 // ---------- 主循环 ----------
-const NOTHING = { r: 0, grip: 0, cloth: false, lens: false };
+const NOTHING = { r: 0, grip: 0, cloth: false, lens: false, shift: { x: 0, y: 0, z: 0 } };
 function heldBy(v: View) {
   if (v.holding >= 0) return NOTHING;
-  const { r, kind } = propSpawns[-v.holding - 1];
-  return { r, grip: kind === 'ball' ? 0 : GRIP[kind], cloth: kind === 'cloth', lens: kind === 'lens' };
+  const { r, kind } = propSpawns[-v.holding - 1], at = carryPoint(v, r, kind !== 'ball'), got = reachOut(v, at, r);
+  return { shift: { x: got.x - at.x, y: got.y - at.y, z: got.z - at.z }, r, grip: kind === 'ball' ? 0 : GRIP[kind], cloth: kind === 'cloth', lens: kind === 'lens' };
 }
 function updateVoice(me: View) {
   const s = session!, here = roomAt(me.x, me.y, me.z), sameRoom = (p: { x: number; y: number; z: number }) => roomAt(p.x, p.y, p.z) === here;

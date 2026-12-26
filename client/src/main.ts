@@ -81,7 +81,7 @@ let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
 const sound: LevelContext['sound'] = (samples, at, volume) => voice.playAt(samples, at, volume);
 const props = new Props(scene, sound), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene, (samples, at, volume) => voice.playAt(samples, at, volume, true));
-const booth = new DyeBooth(scene);
+const booth = new DyeBooth(scene, (on) => { if (session) avatars.get(session.id)?.avatar.reflect(on); });
 useDoors(doors.state);
 const lens = new Lens(camera, $('hud'));
 const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null });
@@ -409,7 +409,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     lens.update(!input.orbit && heldBy(me).lens && !!(me.buttons & Btn.Use), dt);
     syncAvatars(session.views, dt, night);
     for (const l of levels) l.update(dt, night);
-    turnstiles.update(dt); doors.update(dt); booth.update();
+    turnstiles.update(dt); doors.update(dt); booth.update(camera, quality);
     props.update(session.props, lens.seeing, lens.raised ? -me.holding : 0);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
     const inHand = session.props.get(-me.holding);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { WATER, type Environment } from '../../../shared/world/terrain.ts';
 import type { Ground } from './ground.ts';
-import { HAZE, NOISE, shade, SKY, skyUniforms } from './shared.ts';
+import { HAZE, NOISE, reflection, shade, SKY, skyUniforms } from './shared.ts';
 
 const vertexShader = /* glsl */`
 uniform mat4 textureMatrix; varying vec4 vMirror; varying vec3 vWorld; varying vec2 vLocal;
@@ -81,11 +81,13 @@ export function createWater(e: Environment, ground: Ground, fogDensity: number, 
   mesh.rotation.x = -Math.PI / 2; mesh.position.y = WATER;
   const reflect = mesh.onBeforeRender;
   mesh.onBeforeRender = (...args) => {
-    if (!u.mirror.value) return;
+    if (!u.mirror.value || reflection.active) return; // 镜子里的水面沿用上一次的倒影，不再套一层
+    reflection.active = true;
     const off = hidden().filter((o) => o.visible);
     for (const o of off) o.visible = false;
     reflect.apply(mesh, args);
     for (const o of off) o.visible = true;
+    reflection.active = false;
   };
   return { mesh, setMirror: (on) => { u.mirror.value = on ? 1 : 0; } };
 }

@@ -1,6 +1,8 @@
 // 各种自然材质共用的参数、着色器片段和贴图。
 import * as THREE from 'three';
 
+/** 正在画某个镜面（水面、镜子）里的影像。这期间别的镜面不再画自己的，否则会一层套一层 */
+export const reflection = { active: false };
 /** 每帧更新一次，所有自然材质共用同一份。 */
 export const nature = {
   time: { value: 0 },

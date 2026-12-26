@@ -87,10 +87,12 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 | `shared/world/dye-booth.ts` | 棚子、斜面台子和 30 格颜料的位置，四支颜料笔 |
 | `shared/player/paint.ts` | `useBrush`：拿着笔按左键会蘸哪一格、涂到谁的哪个球。服务器的 `Room.paint` 和客户端的准星都调用它 |
 | `client/src/world/dye-art.ts` | 把颜料画成球面贴图，颜料盘、笔头和身上共用 |
-| `client/src/world/dye-booth.ts` | 颜料盘和顶灯的画面 |
+| `client/src/world/dye-booth.ts` | 颜料盘、镜面和顶灯的画面 |
 
 - 笔蘸着的颜料在快照里（`WireProp` 的最后一项），身上的颜色在名单消息（`roster`）里，涂一次重发一次名单。
 - 只能涂别人，自己涂不了自己；断线重连后颜色还在。
+- 西墙上的全身镜用来看自己被涂成了什么样，不能互动。镜框是 `Solid`，镜面是 Three.js 的 `Reflector`：整个场景再画一遍，所以离开 30 米就换成一块平板，影像的分辨率跟着画质走。第一人称下完整的身体平时只留影子，画镜中影像时由 `Avatar.reflect` 临时显示出来。
+- 再加镜面时，照镜子和水面的做法在 `onBeforeRender` 里检查并设置 `env/shared.ts` 的 `reflection.active`，否则镜面之间会一层套一层地画。
 - 球的位置按身高在站、蹲、坐三个姿势之间插值（`paint.ts` 的 `STANCES`），忽略走动时的起伏。改了 `poses.ts` 里这三个姿势的躯干位置，要同步改它。
 - 加一种印花：`dyes.ts` 的 `Print` 加一项，在 `dye-art.ts` 的 `PRINTS` 里写怎么画。按球面上的方向算颜色，不要按贴图坐标算，否则两极会挤在一起、背面有接缝。
 

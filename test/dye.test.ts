@@ -9,7 +9,7 @@ import { Btn, type Command, eyeHeight, type PlayerState } from '../shared/player
 import { solidsNear, propSpawns } from '../shared/world/map.ts';
 import { probe } from '../shared/world/solid.ts';
 import { DYES, startingLook } from '../shared/world/dyes.ts';
-import { BOOTH_LAMP, TRAY, WELLS } from '../shared/world/dye-booth.ts';
+import { BOOTH_LAMP, MIRROR, TRAY, WELLS } from '../shared/world/dye-booth.ts';
 import { GROUND, terrainHeight } from '../shared/world/terrain.ts';
 
 const BRUSH = propSpawns.findIndex((p) => p.kind === 'brush') + 1;
@@ -111,6 +111,17 @@ test('太远涂不到', () => {
   g.put(0, 0, 3, GROUND + 0.15); g.put(1, 0, 0, GROUND + 0.15);
   g.click(0, ballAt({ ...g.state(1), yaw: 0 }, 0));
   assert.deepEqual(g.look(1), before);
+});
+
+test('镜子是实心的，走不进去；镜前有地方站，从脚到头都照得到', () => {
+  const g = setup(1);
+  g.put(0, MIRROR.x + 1, MIRROR.z);
+  Object.assign(g.ps[0].cmd, { yaw: Math.PI / 2, mz: 1 }); g.run(120);
+  const s = g.state(0);
+  assert.ok(Math.abs(s.x - MIRROR.x - 0.25) < 0.02, `停在 ${s.x - MIRROR.x}`);
+  // 站在 1 米外：看脚和头顶的视线都落在镜面内
+  const eye = GROUND + 0.1 + eyeHeight(1.5);
+  for (const y of [GROUND + 0.1, GROUND + 0.1 + 1.5]) assert.ok(Math.abs((eye + y) / 2 - MIRROR.y) < MIRROR.h / 2);
 });
 
 test('颜料盘前的地面站得住人，头顶不碰棚顶', () => {

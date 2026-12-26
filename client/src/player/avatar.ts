@@ -141,6 +141,7 @@ export class Avatar {
   /** 头、胸、臀各自的材质：球面带花纹，连着它的四肢只用主色。臀和四肢另有第一人称的一份 */
   private paints: { balls: THREE.MeshLambertMaterial[]; limbs: THREE.MeshLambertMaterial[] }[];
   private noseMat: THREE.MeshLambertMaterial; private look = '';
+  private firstPerson = false; private nearShown = false;
 
   constructor(name: string, bot = false) {
     this.bot = bot;
@@ -184,6 +185,13 @@ export class Avatar {
     this.body.root.add(this.head);
     this.tag = label(name);
     this.root.add(this.tag);
+  }
+
+  /** 画镜子里的影像前后调用。第一人称下完整的身体平时只留影子，镜子里要照出来，给自己看的那一套则不能出现 */
+  reflect(on: boolean) {
+    if (!this.firstPerson) return;
+    for (const m of this.bodyMats) m.colorWrite = m.depthWrite = on;
+    this.near.root.visible = !on && this.nearShown;
   }
 
   /** 每帧调用，没有变化时什么都不做 */
@@ -306,7 +314,8 @@ export class Avatar {
     this.head.rotation.set(v.pitch * (v.pitch > 0 ? 0.8 : 0.7), twist, -pose[P.ROLL] * DEG, 'YXZ');
     for (const m of this.bodyMats) m.colorWrite = m.depthWrite = !firstPerson;
     this.tag.position.y = eyeHeight(v.h) + 0.45;
-    this.near.root.visible = !!firstPerson && !hideHands;
+    this.firstPerson = !!firstPerson;
+    this.near.root.visible = this.nearShown = !!firstPerson && !hideHands;
     for (const rig of firstPerson ? [this.body, this.near] : [this.body]) this.poseRig(rig, v, dt, held, twist, pose, follow, wind, firstPerson);
   }
 

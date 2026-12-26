@@ -10,6 +10,7 @@ import { DEV_TOOLS } from '../../shared/flags.ts';
 import { createDevTools } from './dev-tools.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
+import type { LevelContext } from './levels/level.ts';
 import { Lens } from './world/lens.ts';
 import { GRIP } from './world/prop-models.ts';
 import { Props } from './world/props.ts';
@@ -17,6 +18,8 @@ import { PuzzleRooms } from './world/puzzle-room.ts';
 import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
 import { createSettings } from './settings.ts';
+import { createSoundPanel } from './sound-preview.ts';
+import { previews } from './world/sounds.ts';
 import { Net } from './net/net.ts';
 import { announcePage } from './net/presence.ts';
 import { Session, type View } from './net/session.ts';
@@ -72,11 +75,13 @@ applyQuality();
 let fps = 60;
 let net: Net | null = null, session: Session | null = null, roster: RosterEntry[] = [];
 let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
-const props = new Props(scene), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene);
+const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
+const sound: LevelContext['sound'] = (samples, at, volume) => voice.playAt(samples, at, volume);
+const props = new Props(scene, sound), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene, (samples, at, volume) => voice.playAt(samples, at, volume, true));
 useDoors(doors.state);
 const lens = new Lens(camera, $('hud'));
-const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
-const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound: (samples, at, volume) => voice.playAt(samples, at, volume), tuning: dev?.tuning ?? null });
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null });
+if (DEV_TOOLS) createSoundPanel(dev!.sounds, { 通用: previews, ...Object.fromEntries(levels.flatMap((l) => (l.sounds ? [[l.sounds.title, l.sounds.list]] : []))) }, (samples, distance) => voice.preview(samples, distance));
 let tunable = false, entering = false; // entering：刚连上，还没收到门的状态
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
@@ -191,7 +196,7 @@ function toLobby(error = '') {
   settings.close();
   setView(false, false);
   $('hud').hidden = $('pause').hidden = true;
-  if (DEV_TOOLS) dev!.tuning.hidden = dev!.lights.hidden = true;
+  if (DEV_TOOLS) dev!.tuning.hidden = dev!.lights.hidden = dev!.sounds.hidden = true;
   $('lobby').hidden = false;
   $('error').textContent = error;
   setBusy(false);
@@ -216,10 +221,10 @@ $('copy').onclick = async () => {
   setTimeout(() => { $('copy').textContent = '复制邀请链接'; }, 1500);
 };
 if (DEV_TOOLS) addEventListener('keydown', (e) => {
-  if (!/^F[24]$/.test(e.code) || e.altKey || !session || (e.code === 'F4' && !tunable)) return;
+  const panels: Record<string, HTMLElement> = { F2: dev!.lights, F4: dev!.tuning, F9: dev!.sounds }, panel = panels[e.code];
+  if (!panel || e.altKey || !session || (e.code === 'F4' && !tunable)) return;
   e.preventDefault();
-  const [panel, other] = e.code === 'F4' ? [dev!.tuning, dev!.lights] : [dev!.lights, dev!.tuning];
-  panel.hidden = !panel.hidden; other.hidden = true; // 两个面板在同一个位置
+  for (const p of Object.values(panels)) p.hidden = p !== panel || !p.hidden; // 几个面板在同一个位置，一次只开一个
   if (!panel.hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
 });
 if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); dev!.debug.hidden = !dev!.debug.hidden; } });

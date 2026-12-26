@@ -2,6 +2,10 @@
 import * as THREE from 'three';
 import { SLIDE_SECONDS } from '../../../shared/levels/level.ts';
 import { DoorState, puzzleRooms } from '../../../shared/world/map.ts';
+import { doorSound } from './sounds.ts';
+
+/** 在某处播放音效。门在墙上，门里门外都要听得到，不能按隔音房间屏蔽 */
+type Sound = (samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number) => void;
 
 const PEEK = 0.1; // 打开后门板在门洞里露出一点边，看得出这里有门
 
@@ -26,8 +30,10 @@ export class PuzzleRooms {
   readonly state = new DoorState();
   private views: { panels: { mesh: THREE.Object3D; x: number; open: number }[]; caps: THREE.Object3D[]; faces: THREE.MeshLambertMaterial[]; closed: number; moving: number }[];
   private icons = [icon(false), icon(true)];
+  private sound: Sound;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, sound: Sound) {
+    this.sound = sound;
     const dark = new THREE.MeshLambertMaterial({ color: '#26303a' }), side = new THREE.MeshLambertMaterial({ color: '#f2c14e' });
     this.views = puzzleRooms.map(({ doors, buttons }) => {
       const faces: THREE.MeshLambertMaterial[] = [];
@@ -60,7 +66,10 @@ export class PuzzleRooms {
   receive(shut: number[], animate: boolean) {
     this.views.forEach((v, i) => {
       const next = shut.includes(i);
-      if (next !== this.state.isShut(i)) { this.state.set(i, next); v.moving = animate ? SLIDE_SECONDS : 0; }
+      if (next !== this.state.isShut(i)) {
+        this.state.set(i, next); v.moving = animate ? SLIDE_SECONDS : 0;
+        if (animate) for (const d of puzzleRooms[i].doors) this.sound(doorSound(next), { x: d.x, y: d.y + 1, z: d.z }, 0.7);
+      }
       if (!animate) v.closed = next ? 1 : 0;
     });
   }

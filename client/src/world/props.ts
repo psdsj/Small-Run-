@@ -4,18 +4,22 @@ import { symbolTexture } from '../levels/fog-glass/symbol-art.ts';
 import type { PropView } from '../net/session.ts';
 import { nature } from '../env/shared.ts';
 import { lighting } from './lighting.ts';
+import type { LevelContext } from '../levels/level.ts';
 import { buildProp, setGloss } from './prop-models.ts';
+import { grabSound } from './sounds.ts';
 
-interface Item { root: THREE.Object3D; gap: number; last: THREE.Vector3 | null; puffs?: THREE.Sprite[]; glow?: THREE.MeshLambertMaterial; lamp?: THREE.SpotLight; hint?: { face: THREE.MeshStandardMaterial; symbol: THREE.Texture } }
+/** holder：上一帧在谁手里；null = 上一帧还没见到它，这时不知道是不是刚被抓起 */
+interface Item { root: THREE.Object3D; gap: number; last: THREE.Vector3 | null; holder: number | null; puffs?: THREE.Sprite[]; glow?: THREE.MeshLambertMaterial; lamp?: THREE.SpotLight; hint?: { face: THREE.MeshStandardMaterial; symbol: THREE.Texture } }
 
 /** 可抓取物品的位置、灯光、热气和图案；外形见 prop-models.ts。滚动角度由位移推导，不经过网络。 */
 export class Props {
   private items: Item[];
   private scene: THREE.Scene;
   private blank: THREE.Texture;
+  private sound: LevelContext['sound'];
 
-  constructor(scene: THREE.Scene) {
-    this.scene = scene;
+  constructor(scene: THREE.Scene, sound: LevelContext['sound']) {
+    this.scene = scene; this.sound = sound;
     // 水壶冒的热气往上飘，冰块的冷雾往下沉
     const c = document.createElement('canvas'), g = c.getContext('2d')!;
     c.width = c.height = 64;
@@ -30,7 +34,7 @@ export class Props {
     });
     const blank = this.blank = symbolTexture(null, '#26303a', '#f4efe6');
     this.items = propSpawns.map((spawn) => {
-      const { root, gap, glow, face } = buildProp(spawn), item: Item = { root, gap, last: null, glow };
+      const { root, gap, glow, face } = buildProp(spawn), item: Item = { root, gap, last: null, holder: null, glow };
       if (spawn.kind === 'kettle') item.puffs = puffs('#ffffff');
       if (spawn.kind === 'ice') item.puffs = puffs('#d3f0ff');
       if (face) { // 平时空白，透过透镜才有图案
@@ -56,8 +60,10 @@ export class Props {
       if (item.hint) item.hint.face.map = seeing ? item.hint.symbol : this.blank;
       item.root.visible = i + 1 !== hidden;
       const v = views.get(i + 1), { root, lamp, glow } = item;
-      if (!v) { if (lamp) { root.position.y = -1000; lamp.intensity = 0; lamp.shadow.autoUpdate = false; } else root.removeFromParent(); item.last = null; for (const s of item.puffs ?? []) s.visible = false; return; }
+      if (!v) { if (lamp) { root.position.y = -1000; lamp.intensity = 0; lamp.shadow.autoUpdate = false; } else root.removeFromParent(); item.last = item.holder = null; for (const s of item.puffs ?? []) s.visible = false; return; }
       if (!root.parent) this.scene.add(root);
+      if (v.holder && item.holder !== null && v.holder !== item.holder) this.sound(grabSound(), v, 0.5); // 被抓起，或被别人抢走
+      item.holder = v.holder;
       root.position.set(v.x, v.y - (v.holder ? 0 : item.gap), v.z); // 碰撞是球，比扁长的外形大，放下时要贴着地面
       item.puffs?.forEach((s, n) => {
         const t = (performance.now() / 2200 + n / 6) % 1, hot = v.kind === 'kettle', spread = 0.05 + t * 0.1;

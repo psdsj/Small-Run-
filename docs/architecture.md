@@ -31,7 +31,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 2. **规则** 放在同一目录：两端都要用的计算和可调参数。能脱离房间单独测试最好。
 3. **消息** `shared/levels/my-level/messages.ts`，并入 `shared/protocol.ts` 的 `LevelClientMsg` / `LevelServerMsg`。`t` 不能与已有的重名。递增 `PROTOCOL_VERSION`。
 4. **服务器** `server/levels/my-level.ts`：实现 `LevelRun`。需要对准后按左键的机关写在 `use`，按住生效的（如写字）写在 `step`。
-5. **画面** `client/src/levels/my-level/view.ts`：实现 `LevelView`。能互动的地方都要在 `canUse` 里返回 `true` 来点亮准星，判断函数放在 `shared/`，和服务器共用。墙和台子等 `Solid` 会自动画出来，这里只画特殊的部分。
+5. **画面** `client/src/levels/my-level/view.ts`：实现 `LevelView`。能互动的地方都要在 `canUse` 里返回 `true` 来点亮准星，判断函数放在 `shared/`，和服务器共用。墙和台子等 `Solid` 会自动画出来，这里只画特殊的部分。能互动的东西同时做好音效，见[加一种音效](#加一种音效)。
 6. **登记** 在三个 `levels/index.ts` 的末尾各加一项：`shared/`、`server/`、`client/src/`。
 7. **测试** `test/my-level.test.ts` 测规则和完整流程；`test/browser-my-level.ts` 测画面，并加进 `package.json` 的 `test:browser`。
 8. **文档** `docs/levels/my-level.md`，并在 `AGENTS.md` 里列出。
@@ -65,6 +65,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 2. 摆放：属于关卡的写进它的 `layout.ts`，其余写进 `shared/world/island.ts` 的 `islandProps`。物品按数组顺序编号，小岛在前、关卡在后，所以往小岛加物品会让关卡物品的编号顺延；两端一起更新就没有影响，但不要在别处写死编号。
 3. `client/src/world/prop-models.ts`：外观，用里面的 `Kit` 拼零件，同材质的会自动合并；灯光、热气等动态效果写在 `props.ts`。**没有写外观的种类会被画成对讲机。**
 4. 左键有用途时：写在 `server/room.ts` 的 `useTool`；只在某一关有用的，写在该关的 `use` 或 `step`，并在 `canUse` 里点亮准星。只影响自己画面的（如直筒透镜）写在 `client/src/world/`。用法不给提示，效果要能从画面或声音看出来。
+5. 音效：抓起的声音所有物品共用，不用另做；左键有用途的，把使用时的声音一起做好，见[加一种音效](#加一种音效)。
 
 所有物品都用双手拿、双手举过头顶。球以外的捧得高一些，两手的间距写在 `client/src/world/prop-models.ts` 的 `GRIP`；落地后很快停下。
 
@@ -79,8 +80,19 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 ## 加一种机制
 
 - **只有一关用**：放在该关的目录里。
-- **多关通用**（像转门、解谜房那样）：在 `LevelLayout` 加一个字段描述位置，由 `map.ts` 汇总；影响移动的写进 `sim.ts`，影响物品和队友的写进 `room.ts`，画面放在 `client/src/world/`。
+- **多关通用**（像转门、解谜房那样）：在 `LevelLayout` 加一个字段描述位置，由 `map.ts` 汇总；影响移动的写进 `sim.ts`，影响物品和队友的写进 `room.ts`，画面放在 `client/src/world/`。音效和画面一起做，见[加一种音效](#加一种音效)。
 - 影响移动的机制必须写在 `sim.ts`，两端才会得到同样的结果。只写在服务器上，玩家会感到被拉回。
+
+## 加一种音效
+
+新增能互动的实体时，音效和它在同一次改动里做好（见 AGENTS.md 的“能互动的都要有声音”）。
+
+音效都由代码合成，不用外部素材，用 `Voice.playAt` 在某个位置播放：随距离衰减、分左右，隔音房间之间听不到。
+
+- 通用的（抓起道具、推拉门开关、放下木头）：波形在 `client/src/world/sounds.ts`，用里面的 `knock` 拼出敲击声。抓起的声音由 `props.ts` 在物品换到别人手里时播放，门的声音由 `puzzle-room.ts` 播放；门在墙上，门里门外都听得到。
+- 只有一关用的：写在该关的画面里，通过 `LevelContext.sound` 播放。
+- 新音效要加进预览面板（F9，`client/src/sound-preview.ts`）：通用的加进 `sounds.ts` 的 `previews`，关卡的加进该关 `LevelView` 的 `sounds`。名字用 `DEV_TOOLS` 包起来，并挑一个加进 `test/flags.test.ts` 的清单。
+- 能从已有状态的变化听出来的，直接在客户端判断；听不出来的（例如换牌时槽一直是满的），由服务器发一条只用来播放声音的消息。
 
 ## 加一个环境
 

@@ -30,7 +30,7 @@ export class Panel<K extends string> {
         Object.assign(input, { type, min: String(min), max: String(max), step: String(step), ariaLabel: label });
         input.dataset.key = key;
         input.addEventListener(type === 'range' ? 'input' : 'change', () => { if (input.value) change(key, Number(input.value)); });
-        input.addEventListener('keydown', (e) => { if (e.code !== 'F2' && e.code !== 'F4') e.stopPropagation(); });
+        input.addEventListener('keydown', (e) => { if (!/^F[249]$/.test(e.code)) e.stopPropagation(); });
         return input;
       });
       line.append(...pair); row.append(label, line); root.append(row);

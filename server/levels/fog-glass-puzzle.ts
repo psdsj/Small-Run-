@@ -59,6 +59,7 @@ export class PuzzleRun {
     const old = puzzle.place(aim.slot, held!.id);
     held!.holder = 0; s.holding = old ? -old : 0;
     if (old) host.props[old - 1].holder = p.id; else s.lift = 0;
+    host.broadcast({ t: 'placed', slot: aim.slot }); // 换牌时槽一直是满的，光看状态听不出有人放了牌
     return true;
   }
 

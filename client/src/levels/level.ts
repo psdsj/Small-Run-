@@ -2,6 +2,7 @@
 import type * as THREE from 'three';
 import type { PropKind } from '../../../shared/world/props.ts';
 import type { View } from '../net/session.ts';
+import type { SoundList } from '../sound-preview.ts';
 import type { LevelClientMsg, LevelServerMsg } from '../../../shared/protocol.ts';
 
 export interface LevelContext {
@@ -14,6 +15,8 @@ export interface LevelContext {
 }
 
 export interface LevelView {
+  /** 本关的音效，给 DEV_TOOLS 的音效预览面板列出来；没有测试功能时留空 */
+  sounds?: { title: string; list: SoundList };
   /** 收到关卡消息；不属于本关的直接忽略 */
   receive(msg: LevelServerMsg): void;
   /** 准星指着的地方能不能用左键互动，能就点亮准星。held：手里的物品。抓取由主循环判断，不用管 */

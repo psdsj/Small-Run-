@@ -247,15 +247,22 @@ export class Voice {
     return last + (now - last) * (now > last ? 0.5 : 0.15);
   }
 
-  /** 在某处播放一段音效，传播规则与说话一样 */
-  playAt(samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number) {
+  /** 在某处播放一段音效，传播规则与说话一样。throughWalls：不受隔音房间限制，给墙上的门用，门里门外都听得到 */
+  playAt(samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number, throughWalls = false) {
     const { ctx, ears } = this;
-    if (!ctx || !ears || ctx.state !== 'running' || roomAt(at.x, at.y, at.z) !== roomAt(ears.x, ears.y, ears.z)) return;
-    const loud = volume * attenuation(Math.hypot(at.x - ears.x, at.y - ears.y, at.z - ears.z));
-    if (loud < 0.005) return;
+    if (!ctx || !ears || (!throughWalls && roomAt(at.x, at.y, at.z) !== roomAt(ears.x, ears.y, ears.z))) return;
+    this.emit(samples, volume * attenuation(Math.hypot(at.x - ears.x, at.y - ears.y, at.z - ears.z)), side(ears, at.x, at.z));
+  }
+
+  /** 不管位置和隔音，直接在正前方播放，响度按离 distance 米算。只给 DEV_TOOLS 的音效预览用 */
+  preview(samples: Float32Array<ArrayBuffer>, distance: number) { this.emit(samples, 0.6 * attenuation(distance), 0); }
+
+  private emit(samples: Float32Array<ArrayBuffer>, loud: number, side: number) {
+    const { ctx } = this;
+    if (!ctx || ctx.state !== 'running' || loud < 0.005) return;
     const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
     source.buffer = ctx.createBuffer(1, samples.length, SOUND_RATE); source.buffer.copyToChannel(samples, 0);
-    gain.gain.value = loud; pan.pan.value = side(ears, at.x, at.z);
+    gain.gain.value = loud; pan.pan.value = side;
     source.connect(gain).connect(pan).connect(this.master); source.start();
   }
 

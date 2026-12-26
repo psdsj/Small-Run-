@@ -1,11 +1,15 @@
 // 谜题的画面：A 房玻璃上方的屏幕，B 房答案台上的槽和指示灯、结果显示器、提交按钮。状态用颜色和表情表示，不出现文字。
 import * as THREE from 'three';
 import { BUTTON, DISPLAY, SLOTS, TILE_SIZE } from '../../../../shared/levels/fog-glass/layout.ts';
-import { aimAt } from '../../../../shared/levels/fog-glass/puzzle.ts';
+import { aimAt, FACES } from '../../../../shared/levels/fog-glass/puzzle.ts';
+import { DEV_TOOLS } from '../../../../shared/flags.ts';
+import type { SoundList } from '../../sound-preview.ts';
 import type { LevelServerMsg } from '../../../../shared/protocol.ts';
 import type { PropKind } from '../../../../shared/world/props.ts';
 import type { View } from '../../net/session.ts';
 import type { LevelContext } from '../level.ts';
+import { pressSound, woodSound } from '../../world/sounds.ts';
+import { rightSound, waitSound, wrongSound } from './result-sounds.ts';
 import { Confetti } from './confetti.ts';
 import { faceTexture, RIGHT, WAITING, WRONG } from './faces.ts';
 import { ScreenReels } from './screen-reels.ts';
@@ -22,7 +26,10 @@ export class PuzzleView {
   private cap: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshLambertMaterial>;
   private confetti: Confetti;
 
+  private sound: LevelContext['sound'];
+
   constructor(scene: THREE.Scene, sound: LevelContext['sound']) {
+    this.sound = sound;
     this.screens = new ScreenReels(scene, sound);
     const dark = new THREE.MeshLambertMaterial({ color: '#26303a' });
     this.lamps = SLOTS.map(({ x, y, z, front }) => {
@@ -49,9 +56,24 @@ export class PuzzleView {
     const { state, face } = this.msg;
     if (msg.state !== state || msg.face !== face) this.age = 0;
     if (msg.state === 'solved' && state === 'judging') this.confetti.start(); // 完成之后才进来的人看不到彩纸
+    // 声音从显示器传出，隔音照旧：A 房只看得到表情，听不到
+    if (msg.state === 'judging' && state !== 'judging') this.sound(pressSound(), BUTTON, 0.6);
+    if (msg.state === 'judging' && (state !== 'judging' || msg.face !== face)) this.sound(waitSound(msg.face), DISPLAY, 0.45);
+    else if (state === 'judging' && msg.state === 'solved') this.sound(rightSound(), DISPLAY, 0.6);
+    else if (state === 'judging' && msg.state === 'wrong') this.sound(wrongSound(), DISPLAY, 0.6);
     this.screens.receive(msg.state === 'drawing', msg.question);
     this.msg = msg;
   }
+
+  /** 给音效预览面板列出来 */
+  get sounds(): SoundList {
+    if (!DEV_TOOLS) return {};
+    const waits = Object.fromEntries(Array.from({ length: FACES }, (_, i) => [`等结果 ${i + 1}`, () => waitSound(i)]));
+    return { ...this.screens.sounds, 答案板入槽: woodSound, 提交按钮: pressSound, ...waits, 答对: rightSound, 答错: wrongSound };
+  }
+
+  /** 有人把牌放进了槽。编号来自网络，不认识的忽略 */
+  placed(slot: number) { if (SLOTS[slot]) this.sound(woodSound(), SLOTS[slot], 0.7); }
 
   canUse(me: View, held: PropKind | null) { return aimAt(me, me.yaw, me.pitch, held === 'tile', this.msg.state) !== null; }
 

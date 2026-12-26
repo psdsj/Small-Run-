@@ -104,4 +104,5 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 .tuning input { padding: 2px 6px; border-width: 1px; border-radius: 6px; }
 .tuning > div { display: flex; gap: 8px; }
 .tuning button { padding: 4px 10px; }
+#sounds > div { flex-wrap: wrap; }
 body:has(.tuning:not([hidden])) #pause { display: none; } /* 边调边看，不让菜单挡住玻璃 */

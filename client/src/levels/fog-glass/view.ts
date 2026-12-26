@@ -80,6 +80,7 @@ export class FogGlassView implements LevelView {
 
   receive(msg: LevelServerMsg) {
     if (msg.t === 'puzzle') { this.puzzle.receive(msg); return; }
+    if (msg.t === 'placed') { this.puzzle.placed(msg.slot); return; }
     if (msg.t === 'config') { Object.assign(tuning, msg.config); this.panel?.refresh(); return; }
     if (msg.t === 'film') { unpackFilm(msg.film, this.goal); this.pane.ready = msg.ready; this.pane.hot = msg.hot; this.pane.cold = msg.cold; this.pane.hold = msg.hold; return; }
     if (msg.t === 'pane') unpackInk(msg.ink, this.pane.ink);
@@ -87,6 +88,8 @@ export class FogGlassView implements LevelView {
     else return;
     this.ink.needsUpdate = true;
   }
+
+  get sounds() { return { title: '第一关', list: this.puzzle.sounds }; }
 
   canUse(me: View, held: PropKind | null) {
     if (this.puzzle.canUse(me, held)) return true;

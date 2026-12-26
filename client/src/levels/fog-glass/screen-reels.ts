@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { SCREENS, SCREEN_SIZE } from '../../../../shared/levels/fog-glass/layout.ts';
 import { SYMBOLS } from '../../../../shared/levels/fog-glass/symbols.ts';
+import { DEV_TOOLS } from '../../../../shared/flags.ts';
 import { SOUND_RATE } from '../../net/voice.ts';
+import type { SoundList } from '../../sound-preview.ts';
 import type { LevelContext } from '../level.ts';
 import { symbolStrip } from './symbol-art.ts';
 
@@ -65,6 +67,11 @@ export class ScreenReels {
       scene.add(face);
       return { color: material.color, at, smear, lit, state: 'off', speed: 0, goal: 0, distance: 0, age: 0, flash: 0 };
     });
+  }
+
+  /** 给音效预览面板列出来 */
+  get sounds(): SoundList {
+    return DEV_TOOLS ? { 抽题翻页: () => this.rustles[Math.floor(Math.random() * this.rustles.length)], 屏幕停下: () => this.settle } : {};
   }
 
   /** drawing：正在抽题。这时 question 先是 null，该刹停了才有 */

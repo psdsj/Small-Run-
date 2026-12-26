@@ -77,6 +77,23 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 - 自己手里的物品、头顶的队友顶到墙、关着的门或门楣时，人也走不过去：`sim.ts` 的 `loadHit`。最大的球举过头顶进不了 2.4 米高的门，要放低抱在身前；举着队友也进不去，要放下来。
 - 手里的物品实际伸到哪里由 `shared/world/ball.ts` 的 `reachOut` 决定，服务器和画面用同一个结果。
 
+## 染色棚
+
+玩家的颜色不在大厅里选，进房后在广场西南的染色棚里互相涂。每人的头、胸、臀三个球各有一种颜料（`Look`），四肢跟着相连的球取主色：胳膊、手和脚跟胸，腿跟臀；名单上的圆点和举手图标跟头。
+
+| 文件 | 内容 |
+|---|---|
+| `shared/world/dyes.ts` | 30 种颜料：10 种纯色、10 种渐变、10 种印花。线上用编号（从 1 开始）指代，所以新颜料加在末尾；`startingLook` 是刚进来时的颜色 |
+| `shared/world/dye-booth.ts` | 棚子、斜面台子和 30 格颜料的位置，四支颜料笔 |
+| `shared/player/paint.ts` | `useBrush`：拿着笔按左键会蘸哪一格、涂到谁的哪个球。服务器的 `Room.paint` 和客户端的准星都调用它 |
+| `client/src/world/dye-art.ts` | 把颜料画成球面贴图，颜料盘、笔头和身上共用 |
+| `client/src/world/dye-booth.ts` | 颜料盘和顶灯的画面 |
+
+- 笔蘸着的颜料在快照里（`WireProp` 的最后一项），身上的颜色在名单消息（`roster`）里，涂一次重发一次名单。
+- 只能涂别人，自己涂不了自己；断线重连后颜色还在。
+- 球的位置按身高在站、蹲、坐三个姿势之间插值（`paint.ts` 的 `STANCES`），忽略走动时的起伏。改了 `poses.ts` 里这三个姿势的躯干位置，要同步改它。
+- 加一种印花：`dyes.ts` 的 `Print` 加一项，在 `dye-art.ts` 的 `PRINTS` 里写怎么画。按球面上的方向算颜色，不要按贴图坐标算，否则两极会挤在一起、背面有接缝。
+
 ## 加一种机制
 
 - **只有一关用**：放在该关的目录里。
@@ -89,7 +106,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 音效都由代码合成，不用外部素材，用 `Voice.playAt` 在某个位置播放：随距离衰减、分左右，隔音房间之间听不到。
 
-- 通用的（抓起道具、推拉门开关、放下木头）：波形在 `client/src/world/sounds.ts`，用里面的 `knock` 拼出敲击声。抓起的声音由 `props.ts` 在物品换到别人手里时播放，门的声音由 `puzzle-room.ts` 播放；门在墙上，门里门外都听得到。
+- 通用的（抓起道具、推拉门开关、放下木头、颜料笔蘸色和上色）：波形在 `client/src/world/sounds.ts`，用里面的 `knock` 拼出敲击声。抓起的声音由 `props.ts` 在物品换到别人手里时播放，门的声音由 `puzzle-room.ts` 播放；门在墙上，门里门外都听得到。
 - 只有一关用的：写在该关的画面里，通过 `LevelContext.sound` 播放。
 - 新音效要加进调参面板（F2）的音效预览一页（`client/src/sound-preview.ts`）：通用的加进 `sounds.ts` 的 `previews`，关卡的加进该关 `LevelView` 的 `sounds`。名字用 `DEV_TOOLS` 包起来，并挑一个加进 `test/flags.test.ts` 的清单。
 - 能从已有状态的变化听出来的，直接在客户端判断；听不出来的（例如换牌时槽一直是满的），由服务器发一条只用来播放声音的消息。

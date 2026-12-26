@@ -18,7 +18,7 @@ function setup(places: [number, number][] = [[-2, 22], [3, 22]], shut = true) {
   const room = new Room('TEST'), log: ServerMsg[] = [];
   const ps = places.map((_, i) => {
     const ws = { OPEN: 1, readyState: 1, close() {}, send: (d: string) => { if (!i) log.push(JSON.parse(d)); } } as unknown as WebSocket;
-    return { ws, id: room.join(ws, `P${i}`, i, null)!, seq: 0, cmd: { buttons: 0, mx: 0, mz: 0, yaw: -Math.PI / 2, pitch: -0.3 } as Omit<Command, 'seq'> };
+    return { ws, id: room.join(ws, `P${i}`, null)!, seq: 0, cmd: { buttons: 0, mx: 0, mz: 0, yaw: -Math.PI / 2, pitch: -0.3 } as Omit<Command, 'seq'> };
   });
   const inner = room as unknown as { world: Map<number, PlayerState>; props: LiveProp[]; levels: [FogGlassRun] }, { puzzle } = inner.levels[0].quiz;
   const state = (i: number) => inner.world.get(ps[i].id)!;

@@ -26,7 +26,7 @@ async function client() {
     for (let i = 0; i < 200; i++) { const m = last(t); if (m) return m; await sleep(10); }
     throw new Error(`没等到 ${t}`);
   };
-  const hello = (room: string | null, token: string | null = null, v = PROTOCOL_VERSION) => ws.send(JSON.stringify({ t: 'hello', v, name: 'T', color: 1, room, token }));
+  const hello = (room: string | null, token: string | null = null, v = PROTOCOL_VERSION) => ws.send(JSON.stringify({ t: 'hello', v, name: 'T', room, token }));
   return { ws, last, wait, hello, send: (m: unknown) => ws.send(JSON.stringify(m)) };
 }
 

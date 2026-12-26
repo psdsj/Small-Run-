@@ -17,7 +17,7 @@ export interface View {
   yaw: number; pitch: number; buttons: number; grounded: boolean;
   held: number; holding: number; lift: number;
 }
-export interface PropView { id: number; x: number; y: number; z: number; r: number; holder: number; kind: PropKind; yaw: number; pitch: number; on: boolean }
+export interface PropView { id: number; x: number; y: number; z: number; r: number; holder: number; kind: PropKind; yaw: number; pitch: number; on: boolean; /** 颜料笔蘸着的颜料，0 = 干净 */ dye: number }
 interface Snapshot { time: number; players: Map<number, WirePlayer>; props: WireProp[] }
 type Vec = { x: number; y: number; z: number };
 
@@ -180,7 +180,7 @@ export class Session {
 
   private buildProps(sa: Snapshot, sb: Snapshot, k: number) {
     const latest = this.snapshots.at(-1)!.props;
-    sb.props.forEach(([id, x, y, z, shown, yaw, on], i) => {
+    sb.props.forEach(([id, x, y, z, shown, yaw, state], i) => {
       const a = sa.props[i], { r, kind } = propSpawns[id - 1], old = this.props.get(id);
       // 自己抓/放要立即反映，别人的则跟随插值时间线
       const now = latest[i][4], holder = now === this.id ? now : shown === this.id ? 0 : shown;
@@ -199,7 +199,7 @@ export class Session {
       const o = entry.smooth;
       const turn = carrier && kind === 'tile' ? Math.PI * carrier.lift : 0; // 图案牌：捧着时朝自己，举过头顶时转向前方给别人看
       this.props.set(id, {
-        id, r, kind, holder, on: on === 1, yaw: carrier ? carrier.yaw + turn : yaw, pitch: carrier?.pitch ?? 0,
+        id, r, kind, holder, on: kind !== 'brush' && state === 1, dye: kind === 'brush' ? state : 0, yaw: carrier ? carrier.yaw + turn : yaw, pitch: carrier?.pitch ?? 0,
         x: pos.x + o.x, y: pos.y + o.y, z: pos.z + o.z,
       });
     });

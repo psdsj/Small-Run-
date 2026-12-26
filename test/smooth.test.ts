@@ -22,7 +22,7 @@ function simulate(hz: number, latency: number, jitterMs: number) {
         const m = JSON.parse(d) as ServerMsg;
         if (m.t === 's') at(down = Math.max(down, now + latency + random() * jitterMs), () => session.onSnapshot(m));
       } } as unknown as WebSocket;
-      const id = room.join(ws, 'P', 0, null)!;
+      const id = room.join(ws, 'P', null)!;
       session = new Session(id, (c) => at(up = Math.max(up, now + latency + random() * jitterMs), () => room.receive(id, ws, { t: 'c', c })));
       let last = now, yaw = 0;
       const frame = () => {

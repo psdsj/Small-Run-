@@ -4,12 +4,15 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILE_SIZE } from '../../../shared/levels/fog-glass/layout.ts';
+import { dyeTexture } from './dye-art.ts';
 import type { PropKind, PropSpawn } from '../../../shared/world/props.ts';
 
 /** 双手捧着小件时，手心离中线多远，按下面画的外形宽度定；球按半径算，不在这里 */
-export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.112, kettle: 0.16, ice: 0.145, cloth: 0.13, tile: 0.165, lens: 0.08 };
+export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.112, kettle: 0.16, ice: 0.145, cloth: 0.13, tile: 0.165, lens: 0.08, brush: 0.045 };
 
 const DARK = '#24282c', GREY = '#4a5157', CREAM = '#ece5d6', STEEL = '#c3c7ca', BRASS = '#c2974a', WOOD = '#8a5a35', LEATHER = '#5d3d2a';
+/** 颜料笔干净时的刷毛 */
+export const BRISTLE = CREAM;
 
 // ---------- 材质 ----------
 
@@ -336,7 +339,18 @@ function lens(kit: Kit, color: string) {
   }
 }
 
-export interface PropModel { root: THREE.Group; glow?: THREE.MeshLambertMaterial; face?: THREE.MeshStandardMaterial; /** 外形最低处比碰撞球底高出多少 */ gap: number }
+/** 粗杆圆头的颜料笔，笔头朝前。蘸了颜料的只有前面一截刷毛 */
+function brush(kit: Kit, color: string, paint: THREE.Material) {
+  kit.add(forward(lathe([[0, -0.21], [0.013, -0.21, 0.005], [0.022, -0.165, 0.03], [0.016, -0.06, 0.04], [0.026, 0.02, 0.02], [0.026, 0.046]], 32)), 'gloss', color);
+  kit.add(forward(lathe([[0.02, 0.04], [0.0285, 0.04, 0.001], [0.0285, 0.052, 0.001], [0.0268, 0.055, 0.001], [0.0268, 0.06, 0.001], [0.0285, 0.063, 0.001], [0.0315, 0.108, 0.001], [0.028, 0.108]], 32)), 'metal', STEEL); // 箍着刷毛的铁皮
+  const hair = lathe([[0.0295, 0.1], [0.036, 0.13, 0.01], [0.038, 0.155]], 96), p = hair.getAttribute('position');
+  for (let i = 0; i < p.count; i++) { const k = 1 + 0.025 * Math.cos(Math.atan2(p.getZ(i), p.getX(i)) * 24); p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); } // 一绺一绺的
+  hair.computeVertexNormals();
+  kit.add(forward(hair), 'matte', BRISTLE);
+  kit.mesh(new THREE.SphereGeometry(1, 32, 20).scale(0.042, 0.042, 0.06).translate(0, 0, -0.165), paint);
+}
+
+export interface PropModel { root: THREE.Group; glow?: THREE.MeshLambertMaterial; face?: THREE.MeshStandardMaterial; /** 颜料笔的笔头 */ paint?: THREE.MeshStandardMaterial; /** 外形最低处比碰撞球底高出多少 */ gap: number }
 
 export function buildProp({ kind, r, color }: PropSpawn): PropModel {
   const kit = new Kit(), model: Omit<PropModel, 'root' | 'gap'> = {};
@@ -346,6 +360,7 @@ export function buildProp({ kind, r, color }: PropSpawn): PropModel {
   else if (kind === 'cloth') cloth(kit, color);
   else if (kind === 'lens') lens(kit, color);
   else if (kind === 'tile') tile(kit, color, model.face = finish({ roughness: 0.8 }, 0.15));
+  else if (kind === 'brush') brush(kit, color, model.paint = finish({ color: BRISTLE, map: dyeTexture(0), roughness: 0.4 }, 0.25));
   else if (kind === 'torch') torch(kit, color, model.glow = new THREE.MeshLambertMaterial({ color: '#fff6d8', emissive: '#fff1c0', emissiveIntensity: 0 }));
   else radio(kit, color, model.glow = new THREE.MeshLambertMaterial({ color: '#7a2b20', emissive: '#ff3b1f', emissiveIntensity: 0 }));
   const root = kit.build();

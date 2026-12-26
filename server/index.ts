@@ -10,7 +10,7 @@ import { type ClientMsg, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { TICK } from '../shared/player/sim.ts';
 import { shareAddresses } from './addresses.ts';
 import { loadCertificate } from './certificate.ts';
-import { cleanProfile, type Room, Rooms, send } from './room.ts';
+import { cleanName, type Room, Rooms, send } from './room.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? PORT + 443);
@@ -93,8 +93,7 @@ function onConnection(ws: WebSocket) {
     if (msg.room !== null && typeof msg.room !== 'string') return fail('bad-request');
     const target = msg.room === null ? rooms.create() : rooms.get(msg.room);
     if (!target) return fail('no-room');
-    const { name, color } = cleanProfile(msg.name, msg.color);
-    const joined = target.join(ws, name, color, typeof msg.token === 'string' ? msg.token : null, invite());
+    const joined = target.join(ws, cleanName(msg.name), typeof msg.token === 'string' ? msg.token : null, invite());
     if (joined === null) return fail('full');
     room = target; id = joined;
   });

@@ -42,7 +42,7 @@ try {
 
   const ws = new WebSocket('ws://localhost:3967/ws');
   await once(ws, 'open');
-  ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, name: '小明', color: 1, room: null, token: null }));
+  ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, name: '小明', room: null, token: null }));
   await page.waitForFunction('document.querySelector("#rooms").textContent.includes("小明")');
   await page.click('#log-box summary');
   await page.screenshot({ path: 'test/shots/menu-running.png', fullPage: true });

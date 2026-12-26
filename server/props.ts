@@ -9,12 +9,12 @@ import { DT, type PlayerState, touchProp } from '../shared/player/sim.ts';
 const GRAVITY = 9.81, BOUNCE = 0.45, ROLL_DRAG = 1.1, TOOL_DRAG = 7;
 const MAX_PUSH = 0.1; // 物品一个 tick 最多被另一件挤开多远；再大就可能越过薄玻璃的中线
 
-export interface LiveProp extends PropBody { vx: number; vy: number; vz: number; holder: number; asleep: boolean; yaw: number; on: boolean; spawn: PropSpawn }
+export interface LiveProp extends PropBody { vx: number; vy: number; vz: number; holder: number; asleep: boolean; yaw: number; on: boolean; /** 颜料笔蘸着的颜料，0 = 干净 */ dye: number; spawn: PropSpawn }
 
 const restY = (s: PropSpawn) => s.y ?? terrainHeight(s.x, s.z) + s.r;
 
 export const createProps = (): LiveProp[] => propSpawns.map((s, i) => ({
-  id: i + 1, x: s.x, y: restY(s), z: s.z, r: s.r, vx: 0, vy: 0, vz: 0, holder: 0, asleep: false, yaw: s.yaw ?? 0, on: false, spawn: s,
+  id: i + 1, x: s.x, y: restY(s), z: s.z, r: s.r, vx: 0, vy: 0, vz: 0, holder: 0, asleep: false, yaw: s.yaw ?? 0, on: false, dye: 0, spawn: s,
 }));
 
 /** 推出障碍物并反弹，返回是否接触到东西。 */

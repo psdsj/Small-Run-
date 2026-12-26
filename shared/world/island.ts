@@ -1,4 +1,5 @@
 // 小岛上不属于任何关卡的东西：出生点、广场一带的游乐设施，以及散落的球、手电和对讲机。
+import { boothSolids, brushes } from './dye-booth.ts';
 import type { PropSpawn } from './props.ts';
 import { PALETTE, type Solid, solid } from './solid.ts';
 import { GROUND } from './terrain.ts';
@@ -33,12 +34,16 @@ add('cyl', 0, -18, G + 2.6, G + 5.6, 0.12, 0.12, WHITE);
 for (const sx of [-1, 1]) add('box', -30 + sx * 3, -32, 0, 11, 0.9, 0.9, RED);
 add('box', -30, -32, 11, 12.6, 3.9, 0.9, RED);
 
+// 染色棚
+islandSolids.push(...boothSolids);
+
 export const islandProps: PropSpawn[] = [
   { kind: 'ball', x: -4, z: 9, r: 0.24, color: '#f2c14e' }, { kind: 'ball', x: -2.5, z: 10, r: 0.24, color: '#e4572e' }, { kind: 'ball', x: -1, z: 9.2, r: 0.24, color: '#3d6fb6' },
   { kind: 'ball', x: 6, z: 5, r: 0.36, color: '#f4efe6' }, { kind: 'ball', x: -7, z: -1.5, r: 0.36, color: '#2a9d8f' },
   { kind: 'ball', x: 3, z: 15, r: 0.62, color: '#e4572e' }, { kind: 'ball', x: 7, z: -15, r: 0.62, color: '#8d6cab' },
   { kind: 'torch', x: 1.6, z: 6.3, r: 0.12, color: '#f2c14e' }, { kind: 'torch', x: 2.6, z: 6, r: 0.12, color: '#e4572e' }, { kind: 'torch', x: 3.5, z: 5.5, r: 0.12, color: '#4ea5d9' },
   { kind: 'radio', x: -1.6, z: 6.3, r: 0.15, color: '#f2c14e' }, { kind: 'radio', x: -2.6, z: 6, r: 0.15, color: '#4ea5d9' }, { kind: 'radio', x: -3.5, z: 5.5, r: 0.15, color: '#e4572e' },
+  ...brushes,
 ];
 
 export function spawnPoint(id: number) {

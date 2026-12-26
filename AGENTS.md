@@ -26,7 +26,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 | | 做法 |
 |---|---|
 | 可抓取的道具 | 偏写实、略带卡通，见下面的“道具” |
-| 角色、关卡建筑 | 代码拼出的球、胶囊、方块、圆柱；纯色 `MeshLambertMaterial`，不用贴图和描边。颜色取自 `shared/world/solid.ts` 的 `PALETTE` 和 `shared/protocol.ts` 的 `COLORS` |
+| 角色、关卡建筑 | 代码拼出的球、胶囊、方块、圆柱；纯色 `MeshLambertMaterial`，不用外部贴图和描边。建筑的颜色取自 `shared/world/solid.ts` 的 `PALETTE`；角色头、胸、臀三个球的颜色和花纹取自 `shared/world/dyes.ts` 的 30 种颜料，花纹由代码画出 |
 | 地形、水、天空、草木、岩石 | 贴近真实：照片材质、自然光照、远景雾。都在 `client/src/env/` |
 | 光照 | 16 分钟一昼夜。夜里要能玩，关卡室内自带灯光 |
 | 界面 | 米色底 `#f4efe6`、深蓝灰字 `#26303a`、橙红强调 `#e4572e`，圆角；游戏内用图标、颜色和动效，不用文字 |
@@ -68,8 +68,8 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 | 目录 | 内容 |
 |---|---|
-| `shared/player/` | 角色控制器 `sim.ts`；抓取、搬运、投掷 `interact.ts` |
-| `shared/world/` | 地形、小岛设施、树石分布、物品种类；`map.ts` 汇总成整个世界并提供碰撞查询 |
+| `shared/player/` | 角色控制器 `sim.ts`；抓取、搬运、投掷 `interact.ts`；颜料笔蘸色和上色 `paint.ts` |
+| `shared/world/` | 地形、小岛设施、染色棚和颜料、树石分布、物品种类；`map.ts` 汇总成整个世界并提供碰撞查询 |
 | `shared/levels/` | 各关的场地、规则、参数、消息，每关一个目录 |
 | `shared/protocol.ts` | 两端之间的消息 |
 | `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`；`levels/` 是各关的服务器规则 |
@@ -77,7 +77,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 | `scripts/` | Windows 启动器；`release.mjs` 把 `dev` 发布到 `main` |
 | `test/` | `*.test.ts` 不需要浏览器；`browser*.ts` 用真实 Chrome 联机并截图 |
 
-已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)。
+已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
 
 ## 改完之后
 

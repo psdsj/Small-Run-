@@ -14,7 +14,7 @@ function setup(count: number) {
   const players = Array.from({ length: count }, (_, i) => {
     const p = { id: 0, seq: 0, snap: null as Snap | null, cmd: { buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 } as Omit<Command, 'seq'>, ws: null as unknown as WebSocket };
     p.ws = { OPEN: 1, readyState: 1, close() {}, send: (d: string) => { const m = JSON.parse(d) as ServerMsg; if (m.t === 's') p.snap = m; } } as unknown as WebSocket;
-    p.id = room.join(p.ws, `P${i}`, i, null)!;
+    p.id = room.join(p.ws, `P${i}`, null)!;
     return p;
   });
   const state = (i: number) => (room as unknown as { world: Map<number, PlayerState> }).world.get(players[i].id)!;

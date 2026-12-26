@@ -64,6 +64,34 @@ export const pressSound = once(() => {
   return finish(out);
 });
 
+/** 笔头蘸进颜料：湿漉漉的一声"咕"，音高往上翘，拔出来时再轻轻"啵"一下 */
+export const dipSound = once(() => {
+  const out = blank(0.3);
+  const bubble = (at: number, from: number, to: number, seconds: number, gain: number) => {
+    let turn = 0;
+    for (let i = 0, n = Math.round(seconds * SOUND_RATE); i < n; i++) {
+      const t = i / n;
+      turn += (from + (to - from) * t * t) / SOUND_RATE;
+      out[Math.round(at * SOUND_RATE) + i] += gain * Math.sin(TAU * turn) * Math.sin(Math.PI * t) ** 0.7;
+    }
+  };
+  bubble(0, 150, 330, 0.12, 1); bubble(0.16, 300, 720, 0.07, 0.55);
+  return finish(out);
+});
+
+/** 在身上刷一笔：刷毛沾着颜料来回两下的"唰唰" */
+export const paintSound = once(() => {
+  const out = blank(0.36);
+  let low = 0, lower = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SOUND_RATE, second = t > 0.17, k = (second ? t - 0.17 : t) / 0.17, loud = k < 1 ? Math.sin(Math.PI * k) ** 1.5 : 0;
+    low += (Math.random() * 2 - 1 - low) * (second ? 0.22 : 0.3); // 第二下往回刷，声音暗一点
+    lower += (low - lower) * 0.05;
+    out[i] = (low - lower) * loud * (second ? 0.8 : 1);
+  }
+  return finish(out);
+});
+
 /** 推拉门滑一趟：滚轮的隆隆声随门的快慢起伏。关门时末尾撞上门框；开门时先松开门扣，到头轻轻一顿 */
 function slide(shut: boolean) {
   const out = blank(SLIDE_SECONDS + 0.3), n = Math.round(SLIDE_SECONDS * SOUND_RATE);
@@ -86,4 +114,4 @@ const shutSound = once(() => slide(true)), openSound = once(() => slide(false));
 export const doorSound = (shut: boolean) => (shut ? shutSound() : openSound());
 
 /** 给音效预览面板列出来 */
-export const previews: SoundList = DEV_TOOLS ? { 抓起道具: grabSound, 放下木头: woodSound, 按下按钮: pressSound, 推拉门关上: shutSound, 推拉门打开: openSound } : {};
+export const previews: SoundList = DEV_TOOLS ? { 抓起道具: grabSound, 放下木头: woodSound, 按下按钮: pressSound, 颜料笔蘸颜料: dipSound, 颜料笔上色: paintSound, 推拉门关上: shutSound, 推拉门打开: openSound } : {};

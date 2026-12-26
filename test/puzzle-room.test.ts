@@ -16,7 +16,7 @@ function setup() {
   const room = new Room('TEST');
   const ps = [[-2, 21], [2, 21], [0, 14]].map(([x, z], i) => {
     const log: ServerMsg[] = [], ws = { OPEN: 1, readyState: 1, close() {}, send: (d: string) => { log.push(JSON.parse(d)); } } as unknown as WebSocket;
-    return { ws, log, x, z, id: room.join(ws, `P${i}`, i, null)!, seq: 0, cmd: { buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 } as Omit<Command, 'seq'> };
+    return { ws, log, x, z, id: room.join(ws, `P${i}`, null)!, seq: 0, cmd: { buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 } as Omit<Command, 'seq'> };
   });
   const inner = room as unknown as { world: Map<number, PlayerState>; props: LiveProp[]; doors: DoorState };
   const state = (i: number) => inner.world.get(ps[i].id)!;
@@ -83,7 +83,7 @@ test('关门时，被带走的本关道具回到原位；还在本间的和别�
 test('里面没人了，门自动打开；后来的人知道门的状态', () => {
   const g = setup(); g.press(0);
   const log: ServerMsg[] = [], ws = { OPEN: 1, readyState: 1, close() {}, send: (d: string) => { log.push(JSON.parse(d)); } } as unknown as WebSocket;
-  g.room.join(ws, 'late', 0, null); assert.deepEqual(log.find((m) => m.t === 'doors'), { t: 'doors', shut: [0] });
+  g.room.join(ws, 'late', null); assert.deepEqual(log.find((m) => m.t === 'doors'), { t: 'doors', shut: [0] });
   g.room.leave(g.ps[0].id, g.ps[0].ws); g.run(1); assert.ok(g.shut(), 'B 房还有人');
   g.room.leave(g.ps[1].id, g.ps[1].ws); g.run(0.1); assert.ok(!g.shut());
 });

@@ -26,8 +26,7 @@ await run(async () => {
   assert.ok(A.url().includes(`room=${code}`));
 
   const [B, C] = await Promise.all([open('小波', `?room=${code}&lag=120`), open('Cici', `?room=${code}`)]);
-  for (const [p, color] of [[B, 5], [C, 3]] as const) {
-    await p.$eval(`#colors input[value="${color}"]`, (e) => (e as HTMLInputElement).click());
+  for (const p of [B, C]) {
     await p.click('#join'); await play(p);
   }
   const [a, b, c] = [await idOf(A), await idOf(B), await idOf(C)];

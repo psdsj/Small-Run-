@@ -1,12 +1,14 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { type ClientMsg, COLORS, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
+import { type ClientMsg, MAX_CHAT, MAX_PLAYERS, type ServerMsg, SNAPSHOT_EVERY, unpackCommand, type WireProp, type WirePlayer } from '../shared/protocol.ts';
 import { inZone, SLIDE_SECONDS, type Turnstile } from '../shared/levels/level.ts';
 import { DEV_TOOLS } from '../shared/flags.ts';
 import { DAY_MINUTES } from '../shared/world/day.ts';
 import { levels as layouts } from '../shared/levels/index.ts';
 import { DoorState, propSpawns, puzzleRooms, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
+import { type Look, startingLook } from '../shared/world/dyes.ts';
 import { terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
+import { useBrush } from '../shared/player/paint.ts';
 import { type Launch, launchVelocity, LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
 import { Btn, carryPoint, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/player/sim.ts';
 import { type Bot, createBots } from './bots.ts';
@@ -25,7 +27,8 @@ const TRIM_EVERY = 60;         // 每这么多 tick 检查一次：缓冲始终�
 const STARVE_TICKS = 15;       // 这么久没收到指令（切后台等）就按"无输入"继续模拟
 
 interface Player {
-  id: number; token: string; name: string; color: number;
+  id: number; token: string; name: string;
+  look: Look;        // 身上三个球的颜色，由别人用颜料笔改
   ws: WebSocket | null; leftAt: number;
   bot: Bot | null;   // 模拟玩家没有 ws，指令由它自己产生
   state: PlayerState; last: Command; queue: Command[];
@@ -59,17 +62,17 @@ export class Room {
   constructor(code: string) { this.code = code; }
 
   /** 加入或凭 token 恢复。房间满员返回 null。 */
-  join(ws: WebSocket, name: string, color: number, token: string | null, invite: string | null = null): number | null {
+  join(ws: WebSocket, name: string, token: string | null, invite: string | null = null): number | null {
     useDoors(this.doors);
     let p = token ? [...this.players.values()].find((q) => q.token === token) : undefined;
     if (p) {
       if (p.ws) { const old = p.ws; p.ws = null; send(old, { t: 'error', code: 'replaced' }); old.close(); }
     } else {
       if (!this.makeRoom()) return null;
-      p = this.create(name, color);
+      p = this.create(name);
     }
     if (!this.world.has(p.id) && !this.makeRoom()) return null; // 断线期间位置可能被占了
-    p.ws = ws; p.name = name; p.color = color;
+    p.ws = ws; p.name = name;
     p.queue = []; p.last.seq = 0; p.starved = 0; p.wait = 0; p.spare = Infinity;
     this.world.set(p.id, p.state);
     send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: DEV_TOOLS });
@@ -79,11 +82,11 @@ export class Room {
     return p.id;
   }
 
-  private create(name: string, color: number, bot: Bot | null = null): Player {
+  private create(name: string, bot: Bot | null = null): Player {
     let id = 1;
     while (this.players.has(id)) id++;
     const p: Player = {
-      id, token: randomBytes(16).toString('hex'), name, color, ws: null, leftAt: 0, bot, state: createState(id),
+      id, token: randomBytes(16).toString('hex'), name, look: startingLook(bot?.color ?? id - 1), ws: null, leftAt: 0, bot, state: createState(id),
       last: { seq: 0, buttons: 0, mx: 0, mz: 0, yaw: 0, pitch: 0 }, queue: [], budget: 0, starved: 0, wait: 0, spare: Infinity, dropTicks: 0, talking: false, chatAt: -Infinity,
     };
     this.players.set(id, p);
@@ -107,7 +110,7 @@ export class Room {
     this.botsAt = now;
     if (!on) for (const p of bots) this.removeBot(p);
     else for (const bot of createBots().slice(0, MAX_PLAYERS - this.world.size)) {
-      const p = this.create(bot.name, bot.color, bot);
+      const p = this.create(bot.name, bot);
       bot.spawn(p.state);
       this.world.set(p.id, p.state);
     }
@@ -319,7 +322,7 @@ export class Room {
       if (door >= 0) this.passTurnstile(p, door); // 先于抓取：抓取的准星有容差，会误抓到头上或旁边的人
       else if (button >= 0) this.toggleDoors(button);
       else if (this.levels.some((l) => l.use(p, cmd))) { /* 关卡的机关已经处理 */ }
-      else if (s.holding < 0) this.useTool(p);
+      else if (s.holding < 0) this.useTool(p, cmd);
       else if (!s.holding) this.grab(p, pickTarget(s, cmd.yaw, cmd.pitch, this.world.values(), this.props));
     }
     if (!(cmd.buttons & Btn.Use)) this.stopTalking(p);
@@ -328,10 +331,21 @@ export class Room {
     else if (p.dropTicks) this.release(p, Math.min(1, p.dropTicks / TICK / WINDUP));
   }
 
-  private useTool(p: Player) {
+  private useTool(p: Player, cmd: Command) {
     const prop = this.props[-p.state.holding - 1];
+    if (prop.spawn.kind === 'brush') this.paint(p, prop, cmd);
     if (prop.spawn.kind === 'torch') prop.on = !prop.on;
     if (prop.spawn.kind === 'radio' && !this.speaker) { this.speaker = p.id; p.talking = prop.on = true; }
+  }
+
+  /** 颜料笔：蘸颜料，或给别人身上的一个球上色 */
+  private paint(p: Player, brush: LiveProp, { yaw, pitch }: Command) {
+    const others = [...this.world.values()].map((s) => { const q = this.players.get(s.id)!; return { ...s, yaw: q.last.yaw, look: q.look }; });
+    const use = useBrush({ ...p.state, yaw }, pitch, brush.dye, others);
+    if (!use) return;
+    if ('dip' in use) { brush.dye = use.dip; return; }
+    this.players.get(use.paint)!.look[use.part] = brush.dye;
+    this.sendRoster();
   }
 
   private stopTalking(p: Player) {
@@ -408,7 +422,7 @@ export class Room {
       const { yaw, pitch, buttons } = this.players.get(id)!.last;
       wire.push([id, r3(s.x), r3(s.y), r3(s.z), r3(yaw), r3(pitch), r3(s.h), buttons, s.grounded ? 1 : 0, s.ride, s.held, s.holding, r3(s.lift)]);
     }
-    const props = this.props.map((b): WireProp => [b.id, r3(b.x), r3(b.y), r3(b.z), b.holder, r3(b.yaw), b.on ? 1 : 0]);
+    const props = this.props.map((b): WireProp => [b.id, r3(b.x), r3(b.y), r3(b.z), b.holder, r3(b.yaw), b.dye || (b.on ? 1 : 0)]);
     const day = FIXED_DAY ? Number(FIXED_DAY) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;
     const time = r3(now);
     for (const p of this.humans) {
@@ -420,7 +434,7 @@ export class Room {
 
   private sendRoster() {
     const online = [...this.players.values()].filter((p) => p.ws || p.bot);
-    const msg: ServerMsg = { t: 'roster', players: online.map(({ id, name, color, bot }) => ({ id, name, color, ...(bot && { bot: true as const }) })) };
+    const msg: ServerMsg = { t: 'roster', players: online.map(({ id, name, look, bot }) => ({ id, name, look, ...(bot && { bot: true as const }) })) };
     for (const p of this.humans) send(p.ws!, msg);
   }
 }
@@ -450,7 +464,7 @@ export class Rooms {
   }
 }
 
-export function cleanProfile(name: unknown, color: unknown) {
+export function cleanName(name: unknown) {
   const n = typeof name === 'string' ? [...name.replace(/\p{C}/gu, '').trim()].slice(0, 12).join('') : '';
-  return { name: n || '无名旅人', color: Number.isInteger(color) && COLORS[color as number] ? (color as number) : 0 };
+  return n || '无名旅人';
 }

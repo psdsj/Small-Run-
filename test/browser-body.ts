@@ -10,7 +10,6 @@ await run(async () => {
   await A.click('#create'); await play(A);
   const code = await A.$eval('#room-code', (e) => e.textContent);
   const B = await open('小波', `?room=${code}`);
-  await B.$eval('#colors input[value="5"]', (e) => (e as HTMLInputElement).click());
   await B.click('#join'); await play(B);
   const a = await idOf(A), b = await idOf(B);
   const look = (p: typeof A, pitch: number, yaw?: number) => p.evaluate(`__game.input.pitch = ${pitch}; ${yaw === undefined ? '' : `__game.input.yaw = ${yaw}`}`);

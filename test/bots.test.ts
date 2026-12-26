@@ -11,7 +11,7 @@ type Of<T extends ServerMsg['t']> = Extract<ServerMsg, { t: T }>;
 function setup() {
   const room = new Rooms().create();
   const join = () => {
-    const log: ServerMsg[] = [], ws = { readyState: 1, OPEN: 1, close() {}, send: (d: string) => log.push(JSON.parse(d)) } as unknown as WebSocket, id = room.join(ws, 'T', 0, null);
+    const log: ServerMsg[] = [], ws = { readyState: 1, OPEN: 1, close() {}, send: (d: string) => log.push(JSON.parse(d)) } as unknown as WebSocket, id = room.join(ws, 'T', null);
     return { id, ws, log, last: <T extends ServerMsg['t']>(t: T) => log.findLast((m) => m.t === t) as Of<T> };
   };
   const me = join();

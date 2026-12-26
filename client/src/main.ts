@@ -5,12 +5,15 @@ import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
 import { Btn, carryPoint, eyeHeight } from '../../shared/player/sim.ts';
 import { reachOut } from '../../shared/world/ball.ts';
-import { COLORS, MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
+import { MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
+import { ballAt, useBrush } from '../../shared/player/paint.ts';
+import { dyeOf, type Look } from '../../shared/world/dyes.ts';
 import { DEV_TOOLS } from '../../shared/flags.ts';
 import { createDevTools } from './dev-tools.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
 import type { LevelContext } from './levels/level.ts';
+import { DyeBooth } from './world/dye-booth.ts';
 import { Lens } from './world/lens.ts';
 import { GRIP } from './world/prop-models.ts';
 import { Props } from './world/props.ts';
@@ -19,7 +22,7 @@ import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
 import { createSettings } from './settings.ts';
 import { createSoundPanel } from './sound-preview.ts';
-import { previews } from './world/sounds.ts';
+import { paintSound, previews } from './world/sounds.ts';
 import { Net } from './net/net.ts';
 import { announcePage } from './net/presence.ts';
 import { Session, type View } from './net/session.ts';
@@ -78,6 +81,7 @@ let thirdPerson = false, zoom = 3.5, cameraDistance = 0;
 const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
 const sound: LevelContext['sound'] = (samples, at, volume) => voice.playAt(samples, at, volume);
 const props = new Props(scene, sound), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene, (samples, at, volume) => voice.playAt(samples, at, volume, true));
+const booth = new DyeBooth(scene);
 useDoors(doors.state);
 const lens = new Lens(camera, $('hud'));
 const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null });
@@ -149,14 +153,6 @@ let saidTimer = 0;
 const nameInput = $<HTMLInputElement>('name'), codeInput = $<HTMLInputElement>('code');
 nameInput.value = localStorage.getItem('name') ?? '';
 codeInput.value = params.get('room')?.toUpperCase() ?? '';
-const savedColor = Number(localStorage.getItem('color') ?? Math.floor(Math.random() * COLORS.length));
-COLORS.forEach((c, i) => {
-  const label = document.createElement('label'), radio = document.createElement('input'), dot = document.createElement('span');
-  Object.assign(radio, { type: 'radio', name: 'color', value: String(i), checked: i === savedColor, ariaLabel: `颜色 ${i + 1}` });
-  dot.style.setProperty('--c', c);
-  label.append(radio, dot);
-  $('colors').append(label);
-});
 
 const ERRORS = {
   version: '游戏已更新，请刷新页面。', 'no-room': '没有这个房间，请检查房间码。', full: '房间已满（最多 12 人）。',
@@ -169,15 +165,14 @@ function setBusy(busy: boolean) { for (const id of ['create', 'join']) $<HTMLBut
 async function start(room: string | null) {
   if (net || starting) return;
   starting = true;
-  const color = Number(document.querySelector<HTMLInputElement>('#colors input:checked')?.value ?? 0);
-  localStorage.setItem('name', nameInput.value); localStorage.setItem('color', String(color));
+  localStorage.setItem('name', nameInput.value);
   $('error').textContent = '';
   setBusy(true);
   $('error').textContent = voice.mic === 'pending' ? '请允许使用麦克风，这样朋友才能听到你。' : '';
   await voice.start();
   $('error').textContent = '';
   starting = false;
-  net = new Net({ name: nameInput.value, color }, room, {
+  net = new Net({ name: nameInput.value }, room, {
     message: onMessage,
     lost: () => { $('offline').hidden = false; },
     closed: (reason) => toLobby(ERRORS[reason]),
@@ -246,14 +241,16 @@ function onMessage(msg: ServerMsg) {
       input.lock();
     }
   } else if (msg.t === 'roster') {
+    if (!fresh) hearPaint(roster, msg.players);
     roster = msg.players;
     if (DEV_TOOLS) dev!.bots.textContent = hasBots() ? '移走模拟玩家' : '放入模拟玩家';
     const others = roster.filter((p) => p.id !== session?.id && !p.bot).map((p) => p.id); // 模拟玩家不说话，不建语音连接
     if (fresh) { fresh = false; voice.joined(others, ice); } else voice.keepOnly(new Set(others));
-    $('hud').style.setProperty('--mine', COLORS[roster.find((p) => p.id === session?.id)?.color ?? 0]);
+    const mine = roster.find((p) => p.id === session?.id);
+    if (mine) $('hud').style.setProperty('--mine', headColor(mine.look));
     $('roster').replaceChildren(...roster.map((p) => {
       const li = document.createElement('li'), dot = document.createElement('i');
-      dot.style.background = COLORS[p.color];
+      dot.style.background = headColor(p.look);
       li.dataset.id = String(p.id);
       li.append(dot, p.name + (p.id === session?.id ? '（你）' : ''));
       return li;
@@ -266,11 +263,22 @@ function onMessage(msg: ServerMsg) {
   else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
 }
 
+/** 名单上的圆点、举手图标的颜色跟着头走 */
+const headColor = (look: Look) => dyeOf(look[0]).colors[0];
+/** 谁身上哪个球换了颜色，就从那里发出刷颜料的声音 */
+function hearPaint(before: RosterEntry[], after: RosterEntry[]) {
+  for (const p of after) {
+    const old = before.find((q) => q.id === p.id), v = session?.views.get(p.id);
+    if (old && v) p.look.forEach((dye, part) => { if (dye !== old.look[part]) sound(paintSound(), ballAt(v, part), 0.6); });
+  }
+}
+
 // Ctrl+W（蹲着前进）在非全屏时会触发关闭标签页，至少先弹出确认
 addEventListener('beforeunload', (e) => { if (session) e.preventDefault(); });
 announcePage();
 
 // ---------- 主循环 ----------
+const NO_LOOK: Look = [0, 0, 0];
 const NOTHING = { r: 0, grip: 0, cloth: false, lens: false, shift: { x: 0, y: 0, z: 0 } };
 function heldBy(v: View) {
   if (v.holding >= 0) return NOTHING;
@@ -339,14 +347,15 @@ function syncAvatars(views: Map<number, View>, dt: number, night: number) {
   for (const [id, view] of views) {
     const info = roster.find((p) => p.id === id);
     if (!info) continue;
-    const key = `${info.name}|${info.color}`;
+    const key = info.name;
     let a = avatars.get(id);
     if (a && a.key !== key) { a.avatar.dispose(); a = undefined; }
     if (!a) {
-      a = { avatar: new Avatar(info.name, COLORS[info.color], info.bot), key };
+      a = { avatar: new Avatar(info.name, info.bot), key };
       avatars.set(id, a);
       scene.add(a.avatar.root);
     }
+    a.avatar.setLook(info.look);
     const self = id === session!.id;
     a.avatar.update(view, dt, self && (!thirdPerson || lens.raised) ? camera : null, self && lens.raised,
       heldBy(view),
@@ -400,13 +409,15 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     lens.update(!input.orbit && heldBy(me).lens && !!(me.buttons & Btn.Use), dt);
     syncAvatars(session.views, dt, night);
     for (const l of levels) l.update(dt, night);
-    turnstiles.update(dt); doors.update(dt);
+    turnstiles.update(dt); doors.update(dt); booth.update();
     props.update(session.props, lens.seeing, lens.raised ? -me.holding : 0);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
+    const inHand = session.props.get(-me.holding);
     const button = pickDoorButton(me, input.yaw, input.pitch);
-    const eye = { ...me, id: session.id, yaw: input.yaw, pitch: input.pitch }, held = me.holding < 0 ? session.props.get(-me.holding)?.kind ?? null : null;
+    const eye = { ...me, id: session.id, yaw: input.yaw, pitch: input.pitch }, held = inHand?.kind ?? null;
     $('crosshair').classList.toggle('target', levels.some((l) => l.canUse(eye, held))
       || (!me.holding && pickTarget(eye, eye.yaw, eye.pitch, others, session.props.values()) !== 0)
+      || (held === 'brush' && !!useBrush(eye, eye.pitch, inHand!.dye, others.map((p) => ({ ...p, look: roster.find((q) => q.id === p.id)?.look ?? NO_LOOK }))))
       || (button >= 0 && !doors.moving(button))
       || (!me.held && pickTurnstile(me, input.yaw, input.pitch) >= 0));
     placeCamera(me, dt);

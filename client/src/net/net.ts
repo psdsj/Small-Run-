@@ -1,6 +1,6 @@
 import { type ClientMsg, type ErrorCode, PROTOCOL_VERSION, type ServerMsg } from '../../../shared/protocol.ts';
 
-export interface Profile { name: string; color: number }
+export interface Profile { name: string }
 export interface NetEvents {
   message(msg: ServerMsg): void;
   /** 意外断线，正在自动重连 */

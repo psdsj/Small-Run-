@@ -1,25 +1,22 @@
 // 客户端与服务器之间的消息定义。改动不兼容时递增 PROTOCOL_VERSION。
 import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
 import type { Command, PlayerState } from './player/sim.ts';
+import type { Look } from './world/dyes.ts';
 
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
-export const COLORS = [
-  '#e4572e', '#f3a712', '#f6d55c', '#7fb069', '#2a9d8f', '#4ea5d9',
-  '#3d5a98', '#8d6cab', '#d66ba0', '#8c5e45', '#f1ede4', '#3b3b46',
-];
 
 /** bot：模拟玩家 */
-export interface RosterEntry { id: number; name: string; color: number; bot?: true }
+export interface RosterEntry { id: number; name: string; look: Look; bot?: true }
 
 /** [seq, buttons, mx, mz, yaw, pitch] */
 export type WireCommand = [number, number, number, number, number, number];
 /** [id, x, y, z, yaw, pitch, height, buttons, grounded, ride, held, holding, lift] */
 export type WirePlayer = [number, number, number, number, number, number, number, number, 0 | 1, number, number, number, number];
-/** [id, x, y, z, holder, yaw, on]。on：手电亮着，或对讲机正在发话 */
-export type WireProp = [number, number, number, number, number, number, 0 | 1];
+/** [id, x, y, z, holder, yaw, state]。state：手电亮着、对讲机正在发话时为 1；颜料笔是蘸着的颜料编号；其余为 0 */
+export type WireProp = [number, number, number, number, number, number, number];
 
 /** 各关卡自己的消息，用 | 并入。所有消息的 t 不能重名。 */
 export type LevelClientMsg = FogGlassClientMsg;
@@ -27,7 +24,7 @@ export type LevelServerMsg = FogGlassServerMsg;
 
 export type ClientMsg =
   | LevelClientMsg
-  | { t: 'hello'; v: number; name: string; color: number; room: string | null; token: string | null }
+  | { t: 'hello'; v: number; name: string; room: string | null; token: string | null }
   | { t: 'c'; c: WireCommand[] }
   | { t: 'chat'; text: string }
   | { t: 'travel'; to: number }                                                // 前往某个环境，序号见 shared/world/terrain.ts

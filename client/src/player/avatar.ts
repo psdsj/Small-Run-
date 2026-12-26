@@ -5,6 +5,8 @@ import { probe } from '../../../shared/world/solid.ts';
 import { terrainHeight, WATER } from '../../../shared/world/terrain.ts';
 import { Btn, carryPoint, CROUCH_H, DAZE_FALL, DAZE_TIME, eyeHeight, isSwimming, STAND_H } from '../../../shared/player/sim.ts';
 import * as P from './poses.ts';
+import { dyeOf, type Look } from '../../../shared/world/dyes.ts';
+import { dyeTexture } from '../world/dye-art.ts';
 import { lensAtEye } from '../world/lens.ts';
 import { stopAtGlass, touching } from '../levels/fog-glass/touch.ts';
 import { isSitting, type View } from '../net/session.ts';
@@ -136,16 +138,20 @@ export class Avatar {
   private mix = { air: 0, sit: 0, swim: 0, held: 0, danger: 0, dangle: 0, leg: 0, back: 0, steady: 0, daze: 0, kick: 0 };
 
   private bot: boolean;
+  /** 头、胸、臀各自的材质：球面带花纹，连着它的四肢只用主色。臀和四肢另有第一人称的一份 */
+  private paints: { balls: THREE.MeshLambertMaterial[]; limbs: THREE.MeshLambertMaterial[] }[];
+  private noseMat: THREE.MeshLambertMaterial; private look = '';
 
-  constructor(name: string, color: string, bot = false) {
+  constructor(name: string, bot = false) {
     this.bot = bot;
     const mat = (c: THREE.ColorRepresentation) => { const m = new THREE.MeshLambertMaterial({ color: c }); this.mats.push(m); return m; };
-    const main = new THREE.Color(color), hsl = main.getHSL({ h: 0, s: 0, l: 0 });
-    // 主色在头和四肢，臀部用互补的浅色，远看也容易分辨
-    const pale = new THREE.Color().setHSL((hsl.h + 0.45) % 1, hsl.s * 0.55, 0.62);
-    const orange = hsl.s > 0.4 && hsl.h > 0.01 && hsl.h < 0.11; // 橙色的人换黄鼻子
-    const limbMat = mat(main), bodyMat = mat(pale), white = mat('#ffffff'), black = mat('#1c1f24'), noseMat = mat(orange ? '#ffd23f' : '#ff8a2a');
-    this.bodyMats = [limbMat, bodyMat, white, black, noseMat];
+    const ball = () => { const m = mat('#ffffff'); m.map = dyeTexture(0); return m; }; // 一开始就带贴图，上色时才不用重新编译
+    // 胳膊、手和脚跟胸，腿跟臀
+    const headMat = ball(), chestMat = ball(), bellyMat = ball(), armMat = mat('#ffffff'), legMat = mat('#ffffff');
+    const nearBelly = ball(), nearArm = mat('#ffffff'), nearLeg = mat('#ffffff');
+    const white = mat('#ffffff'), black = mat('#1c1f24'), noseMat = this.noseMat = mat('#ff8a2a');
+    this.paints = [{ balls: [headMat], limbs: [] }, { balls: [chestMat], limbs: [armMat, nearArm] }, { balls: [bellyMat, nearBelly], limbs: [legMat, nearLeg] }];
+    this.bodyMats = [headMat, chestMat, bellyMat, armMat, legMat, white, black, noseMat];
 
     const part = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, sx = 1, sy = sx, sz = sx) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -153,22 +159,22 @@ export class Avatar {
       parent.add(mesh);
       return mesh;
     };
-    const rig = (near: boolean, limb: THREE.Material, belly: THREE.Material): Rig => {
+    const rig = (near: boolean, limb: THREE.Material, belly: THREE.Material, leg: THREE.Material): Rig => {
       const root = new THREE.Group();
       this.root.add(root);
       const made: Rig = {
         near, root, belly: part(root, sphere, belly, 0, 0, 0, BELLY_R),
         arms: [0, 1].map(() => new Limb(root, limb, part(root, sphere, limb, 0, 0, 0, HAND_R))),
-        legs: [0, 1].map(() => new Limb(root, belly, part(root, shoe, limb, 0, 0, 0))),
+        legs: [0, 1].map(() => new Limb(root, leg, part(root, shoe, limb, 0, 0, 0))),
         reach: [0, 1].map(() => ({ hand: v3(), elbow: v3(), weight: 0 })),
       };
       if (near) root.traverse((o) => { o.castShadow = false; }); // 影子由完整的那套身体投
       return made;
     };
-    this.body = rig(false, limbMat, bodyMat);
-    this.near = rig(true, mat(main), mat(pale));
-    this.chest = part(this.body.root, sphere, limbMat, 0, 0, 0, CHEST_R);
-    part(this.head, sphere, limbMat, 0, 0, 0, HEAD_R);
+    this.body = rig(false, armMat, bellyMat, legMat);
+    this.near = rig(true, nearArm, nearBelly, nearLeg);
+    this.chest = part(this.body.root, sphere, chestMat, 0, 0, 0, CHEST_R);
+    part(this.head, sphere, headMat, 0, 0, 0, HEAD_R);
     this.nose = part(this.head, nose, noseMat, 0, -0.01, -0.18);
     this.eyeMat = white; white.emissive.set('#ffffff');
     for (const s of [-1, 1]) {
@@ -178,6 +184,19 @@ export class Avatar {
     this.body.root.add(this.head);
     this.tag = label(name);
     this.root.add(this.tag);
+  }
+
+  /** 每帧调用，没有变化时什么都不做 */
+  setLook(look: Look) {
+    const key = look.join();
+    if (key === this.look) return;
+    this.look = key;
+    look.forEach((dye, i) => {
+      for (const m of this.paints[i].balls) m.map = dyeTexture(dye);
+      for (const m of this.paints[i].limbs) m.color.set(dyeOf(dye).colors[0]);
+    });
+    const { h, s } = new THREE.Color(dyeOf(look[0]).colors[0]).getHSL({ h: 0, s: 0, l: 0 });
+    this.noseMat.color.set(s > 0.4 && h > 0.01 && h < 0.11 ? '#ffd23f' : '#ff8a2a'); // 橙色的头换黄鼻子
   }
 
   /** 名牌贴近镜头时隐藏，否则抱着队友会挡住整个视野。 */

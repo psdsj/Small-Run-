@@ -22,7 +22,9 @@ const headingTo = (s: PlayerState, x: number, z: number) => Math.atan2(s.x - x, 
 const far = (s: PlayerState, p: Post) => Math.hypot(s.x - p.x, s.z - p.z);
 
 export abstract class Bot {
-  readonly name: string; readonly color: number;
+  readonly name: string;
+  /** 决定身上的颜色，见 shared/world/dyes.ts 的 startingLook */
+  readonly color: number;
   readonly grabs: boolean = false;
   /** 要显示在头顶的新动作名；由房间取走 */
   say: string | null = null;

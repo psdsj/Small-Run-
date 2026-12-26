@@ -6,7 +6,6 @@ import type { LevelServerMsg } from '../../../../shared/protocol.ts';
 import type { PropKind } from '../../../../shared/world/props.ts';
 import type { View } from '../../net/session.ts';
 import type { LevelContext } from '../level.ts';
-import { woodSound } from '../../world/sounds.ts';
 import { Confetti } from './confetti.ts';
 import { faceTexture, RIGHT, WAITING, WRONG } from './faces.ts';
 import { ScreenReels } from './screen-reels.ts';
@@ -23,10 +22,7 @@ export class PuzzleView {
   private cap: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshLambertMaterial>;
   private confetti: Confetti;
 
-  private sound: LevelContext['sound'];
-
   constructor(scene: THREE.Scene, sound: LevelContext['sound']) {
-    this.sound = sound;
     this.screens = new ScreenReels(scene, sound);
     const dark = new THREE.MeshLambertMaterial({ color: '#26303a' });
     this.lamps = SLOTS.map(({ x, y, z, front }) => {
@@ -56,9 +52,6 @@ export class PuzzleView {
     this.screens.receive(msg.state === 'drawing', msg.question);
     this.msg = msg;
   }
-
-  /** 有人把牌放进了槽。编号来自网络，不认识的忽略 */
-  placed(slot: number) { if (SLOTS[slot]) this.sound(woodSound(), SLOTS[slot], 0.7); }
 
   canUse(me: View, held: PropKind | null) { return aimAt(me, me.yaw, me.pitch, held === 'tile', this.msg.state) !== null; }
 

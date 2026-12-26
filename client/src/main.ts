@@ -196,7 +196,7 @@ function toLobby(error = '') {
   settings.close();
   setView(false, false);
   $('hud').hidden = $('pause').hidden = true;
-  if (DEV_TOOLS) dev!.tuning.hidden = dev!.lights.hidden = dev!.sounds.hidden = true;
+  if (DEV_TOOLS) dev!.close();
   $('lobby').hidden = false;
   $('error').textContent = error;
   setBusy(false);
@@ -221,11 +221,9 @@ $('copy').onclick = async () => {
   setTimeout(() => { $('copy').textContent = '复制邀请链接'; }, 1500);
 };
 if (DEV_TOOLS) addEventListener('keydown', (e) => {
-  const panels: Record<string, HTMLElement> = { F2: dev!.lights, F4: dev!.tuning, F9: dev!.sounds }, panel = panels[e.code];
-  if (!panel || e.altKey || !session || (e.code === 'F4' && !tunable)) return;
+  if (e.code !== 'F2' || e.altKey || !session) return;
   e.preventDefault();
-  for (const p of Object.values(panels)) p.hidden = p !== panel || !p.hidden; // 几个面板在同一个位置，一次只开一个
-  if (!panel.hidden) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
+  if (dev!.toggle(tunable)) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
 });
 if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); dev!.debug.hidden = !dev!.debug.hidden; } });
 

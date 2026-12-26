@@ -10,7 +10,7 @@ export interface LevelContext {
   send(msg: LevelClientMsg): void;
   /** 在某处播放一段音效（单声道，SOUND_RATE 采样率）。随距离衰减、分左右，隔音房间之间听不到 */
   sound(samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number): void;
-  /** F4 调参面板的容器；没有测试功能时为 null */
+  /** 调参面板（F2）里留给关卡参数的那一页；没有测试功能时为 null */
   tuning: HTMLElement | null;
 }
 

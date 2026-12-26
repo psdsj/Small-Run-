@@ -91,7 +91,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 - 通用的（抓起道具、推拉门开关、放下木头）：波形在 `client/src/world/sounds.ts`，用里面的 `knock` 拼出敲击声。抓起的声音由 `props.ts` 在物品换到别人手里时播放，门的声音由 `puzzle-room.ts` 播放；门在墙上，门里门外都听得到。
 - 只有一关用的：写在该关的画面里，通过 `LevelContext.sound` 播放。
-- 新音效要加进预览面板（F9，`client/src/sound-preview.ts`）：通用的加进 `sounds.ts` 的 `previews`，关卡的加进该关 `LevelView` 的 `sounds`。名字用 `DEV_TOOLS` 包起来，并挑一个加进 `test/flags.test.ts` 的清单。
+- 新音效要加进调参面板（F2）的音效预览一页（`client/src/sound-preview.ts`）：通用的加进 `sounds.ts` 的 `previews`，关卡的加进该关 `LevelView` 的 `sounds`。名字用 `DEV_TOOLS` 包起来，并挑一个加进 `test/flags.test.ts` 的清单。
 - 能从已有状态的变化听出来的，直接在客户端判断；听不出来的（例如换牌时槽一直是满的），由服务器发一条只用来播放声音的消息。
 
 ## 加一个环境
@@ -125,7 +125,7 @@ git push origin main
 
 ## 调参
 
-第一关的参数在 `shared/levels/fog-glass/config.ts`。在 `dev` 分支的游戏里按 F4 实时调整，满意后写回该文件。
+第一关的参数在 `shared/levels/fog-glass/config.ts`。在 `dev` 分支的游戏里按 F2 打开调参面板，在“第一关参数”一页实时调整，满意后写回该文件。
 
 ## 测试
 

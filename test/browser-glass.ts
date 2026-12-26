@@ -98,12 +98,13 @@ await run(async () => {
   assert.equal(await ev(B, '__game.levels[0].puzzle.msg.state'), 'solved');
 
   if (!DEV_TOOLS) { // main 分支没有调参面板
-    await A.keyboard.press('F4'); await sleep(300);
+    await A.keyboard.press('F2'); await sleep(300);
     assert.equal(await A.$('#tuning'), null);
     return;
   }
   // 调参面板：A 改参数，全房间生效；随后雾停留、消散
-  await A.keyboard.press('F4'); await sleep(300);
+  await A.keyboard.press('F2'); await sleep(300);
+  await A.click('#dev-panel [data-page=tuning]'); await sleep(100); // 面板默认停在光强那一页
   assert.ok(await A.$('#tuning:not([hidden])'));
   for (const [key, value] of [['holdSeconds', 2], ['fadeSeconds', 3]] as const) {
     await A.$eval(`#tuning input[type=number][data-key=${key}]`, (e, v) => { (e as HTMLInputElement).value = String(v); e.dispatchEvent(new Event('change')); }, value);
@@ -118,5 +119,5 @@ await run(async () => {
   await sleep(2700); assert.equal(await ev<number>(B, '__game.levels[0].amount'), 0);
   await sleep(1000); await A.mouse.click(650, 300); await sleep(500);
   assert.ok(await ev(A, '__game.input.active') && await A.$('#tuning:not([hidden])'), '点画面应能继续走动，面板留着');
-  await A.keyboard.press('F4'); await sleep(100); assert.ok(await A.$('#tuning[hidden]'));
+  await A.keyboard.press('F2'); await sleep(100); assert.ok(await A.$('#tuning[hidden]'));
 });

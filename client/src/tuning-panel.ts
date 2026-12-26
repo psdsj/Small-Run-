@@ -1,8 +1,8 @@
-// 调参面板（仅 DEV_TOOLS）：每个参数一条滑块加一个数字框。改动交给 change，由使用者决定存在哪里。
+// 调参面板里的一页（仅 DEV_TOOLS）：每个参数一条滑块加一个数字框。改动交给 change，由使用者决定存在哪里。
 export interface TuningParam { min: number; max: number; step: number; label: string }
 
 interface Options<K extends string> {
-  root: HTMLElement; title: string;
+  root: HTMLElement;
   params: Record<K, TuningParam>;
   /** 当前值；面板只读它，refresh() 时更新滑块 */
   values: Record<K, number>;
@@ -16,13 +16,12 @@ export class Panel<K extends string> {
   private inputs = new Map<K, HTMLInputElement[]>();
   private root: HTMLElement; private status: HTMLElement; private values: Record<K, number>;
 
-  constructor({ root, title: heading, params, values, change, reset, extra = {} }: Options<K>) {
+  constructor({ root, params, values, change, reset, extra = {} }: Options<K>) {
     this.root = root; this.values = values;
     const keys = Object.keys(params) as K[];
-    const title = document.createElement('b'), buttons = document.createElement('div');
+    const buttons = document.createElement('div');
     this.status = document.createElement('pre');
-    title.textContent = heading;
-    root.append(title, this.status);
+    root.append(this.status);
     for (const key of keys) {
       const { min, max, step, label } = params[key], row = document.createElement('label'), line = document.createElement('div');
       const pair = ['range', 'number'].map((type) => {
@@ -30,7 +29,7 @@ export class Panel<K extends string> {
         Object.assign(input, { type, min: String(min), max: String(max), step: String(step), ariaLabel: label });
         input.dataset.key = key;
         input.addEventListener(type === 'range' ? 'input' : 'change', () => { if (input.value) change(key, Number(input.value)); });
-        input.addEventListener('keydown', (e) => { if (!/^F[249]$/.test(e.code)) e.stopPropagation(); });
+        input.addEventListener('keydown', (e) => { if (e.code !== 'F2') e.stopPropagation(); });
         return input;
       });
       line.append(...pair); row.append(label, line); root.append(row);

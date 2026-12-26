@@ -1,4 +1,4 @@
-// 光强的调参面板（F2，仅 DEV_TOOLS）。只改自己的画面，不发给服务器。
+// 光强（调参面板 F2 里的一页，仅 DEV_TOOLS）。只改自己的画面，不发给服务器。
 import { Panel, type TuningParam } from '../tuning-panel.ts';
 import { LIGHTING, lighting, type LightKey } from './lighting.ts';
 
@@ -19,7 +19,7 @@ export function createLightPanel(root: HTMLElement) {
   const values = { time: 0, ...lighting };
   let fixed = false;
   const panel = new Panel<keyof typeof PARAMS>({
-    root, title: '光强 · F2 关闭 · 点画面继续走动', params: PARAMS, values,
+    root, params: PARAMS, values,
     change(key, value) {
       if (!Number.isFinite(value)) return;
       values[key] = Math.max(0, Math.min(PARAMS[key].max, value));

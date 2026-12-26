@@ -1,4 +1,4 @@
-// 光强面板（F2）：固定到夜里，把光强调到 0，画面应变暗；恢复默认后回到原样。
+// 调参面板（F2）的光强一页：固定到夜里，把光强调到 0，画面应变暗；恢复默认后回到原样。
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DEV_TOOLS } from '../shared/flags.ts';
@@ -29,9 +29,10 @@ await run(async () => {
 
   await page.mouse.click(650, 300); await sleep(500);
   assert.ok(await page.evaluate('__game.input.active') && await page.$('#lights:not([hidden])'), '点画面应能继续走动，面板留着');
-  await page.keyboard.press('F4'); await sleep(200);
-  assert.ok(await page.$('#lights[hidden]') && await page.$('#tuning:not([hidden])'), '两个面板不应同时出现');
-  await page.keyboard.press('F2'); await sleep(200);
+  const tab = (id: string) => page.evaluate(`document.querySelector('#dev-panel [data-page=${id}]').click()`); // 鼠标被游戏锁住了，直接触发点击
+  await tab('tuning'); await sleep(200);
+  assert.ok(await page.$('#lights[hidden]') && await page.$('#tuning:not([hidden])'), '两页不应同时出现');
+  await tab('lights'); await sleep(200);
   await page.evaluate(`[...document.querySelectorAll('#lights button')].find((b) => b.textContent === '恢复默认').click()`); await sleep(300);
   assert.deepEqual(await lights(), day);
   await page.keyboard.press('F2'); await sleep(100); assert.ok(await page.$('#lights[hidden]'));

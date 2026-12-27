@@ -5,6 +5,7 @@ import type { FogGlassRun } from '../server/levels/fog-glass.ts';
 import { Room } from '../server/room.ts';
 import { defaultConfig, PARAMS, setParam } from '../shared/levels/fog-glass/config.ts';
 import { INK_W, packInk, Pane, type Source, sourceAt, unpackInk } from '../shared/levels/fog-glass/pane.ts';
+import { DEV_TOOLS } from '../shared/flags.ts';
 import { pickTarget } from '../shared/player/interact.ts';
 import { GLASS } from '../shared/levels/fog-glass/layout.ts';
 import { propSpawns, roomAt } from '../shared/world/map.ts';
@@ -14,7 +15,8 @@ import { Btn, type Command, type PlayerState } from '../shared/player/sim.ts';
 
 const at = (side: number, u = 1): Source => ({ side, u, v: 0.9 });
 const wait = (p: Pane, s: number, hot: Source | null = null, ice: Source | null = null) => { for (let i = 0; i < Math.round(s * 60); i++) p.step(hot, ice); };
-const seconds = (p: Pane, u = 1) => { let n = 0; while (!p.ready && n < 6000) { p.step(at(-1, u), at(1, u)); n++; } return n / 60; };
+const full = (p: Pane) => p.film.every((f) => f > 0.999);
+const seconds = (p: Pane, u = 1) => { let n = 0; while (!full(p) && n < 6000) { p.step(at(-1, u), at(1, u)); n++; } return n / 60; };
 const near = (a: number, b: number, eps = 0.05) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
 const thickest = (p: Pane) => Math.max(...p.film);
 
@@ -42,10 +44,10 @@ test('道具离开后立即停止起雾，停留 holdSeconds，再用 fadeSecond
   wait(p, 2.5, at(-1), at(1));
   const half = Float32Array.from(p.film);
   wait(p, 3, at(-1)); assert.deepEqual(p.film, half, '只剩一件时不应继续变浓');
-  seconds(p); const full = thickest(p);
-  wait(p, 5.9); assert.equal(thickest(p), full, '停留期间不应变淡'); assert.ok(p.canWrite(1, 1));
+  seconds(p); const most = thickest(p);
+  wait(p, 5.9); assert.equal(thickest(p), most, '停留期间不应变淡'); assert.ok(p.canWrite(1, 1));
   wait(p, 2.1); near(thickest(p), 0.5); 
-  wait(p, 2.1); assert.equal(thickest(p), 0); assert.ok(!p.ready);
+  wait(p, 2.1); assert.equal(thickest(p), 0); assert.ok(!p.canWrite(1, 1));
 });
 
 test('写过的地方不再起雾；布擦掉后须两件道具都在才重新起雾', () => {
@@ -92,8 +94,8 @@ test('整个流程：拿起道具、起雾、书写、对面收到、用布擦�
   assert.ok(pane.ink.every((v) => !v), '没起雾时写不上');
   g.ps[0].cmd.buttons = 0;
   g.hold(0, 'kettle'); g.hold(1, 'ice');
-  g.run(4.5); assert.equal(pane.ready, false);
-  g.run(1); assert.equal(pane.ready, true);
+  g.run(4.5); assert.equal(full(pane), false);
+  g.run(1); assert.equal(full(pane), true);
   g.drop(0); g.run(0.1);
   g.ps[0].cmd.buttons = Btn.Use;
   for (let i = 0; i < 30; i++) { g.ps[0].cmd.yaw += 0.01; g.run(1 / 60); }
@@ -108,11 +110,39 @@ test('整个流程：拿起道具、起雾、书写、对面收到、用布擦�
   assert.equal(count(), 0);
 });
 
+test('空手按左键或右键都能写，雾没凝满也能写；拿着布按右键只是放下', () => {
+  for (const button of [Btn.Use, Btn.Drop]) {
+    const g = setup(), { pane } = g, count = () => pane.ink.reduce((n, v) => n + (v > 128 ? 1 : 0), 0);
+    g.hold(0, 'kettle'); g.hold(1, 'ice'); g.run(3); g.drop(0); g.drop(1); g.run(0.1);
+    assert.ok(!full(pane));
+    g.ps[0].cmd.buttons = button;
+    for (let i = 0; i < 30; i++) { g.ps[0].cmd.yaw += 0.01; g.run(1 / 60); }
+    g.ps[0].cmd.buttons = 0; g.run(0.1);
+    const wrote = count(); assert.ok(wrote > 40, `只写了 ${wrote} 格`);
+    g.hold(0, 'cloth'); g.ps[0].cmd.buttons = Btn.Drop; g.run(0.1); g.ps[0].cmd.buttons = 0; g.run(0.1);
+    assert.equal(g.state(0).holding, 0); assert.equal(count(), wrote);
+  }
+});
+
+test('测试用的立即起雾：整面凝满、笔迹清空，所有人同步，之后照常消散', () => {
+  const g = setup(), { pane } = g, fog = () => g.room.receive(g.ps[0].id, g.ps[0].ws, { t: 'fog' });
+  g.inner.levels[0].receive({ t: 'tune', key: 'holdSeconds', value: 1 }); g.inner.levels[0].receive({ t: 'tune', key: 'fadeSeconds', value: 1 });
+  fog();
+  if (!DEV_TOOLS) { assert.equal(thickest(pane), 0); return; }
+  g.run(0.2); assert.ok(full(pane));
+  g.ps[0].cmd.buttons = Btn.Use; g.run(0.1); g.ps[0].cmd.buttons = 0;
+  assert.ok(pane.ink.some((v) => v)); fog(); g.run(0.2);
+  const mirror = new Pane();
+  for (const m of g.log[1]) if (m.t === 'pane') unpackInk(m.ink, mirror.ink); else if (m.t === 'ink') for (const s of m.s) mirror.apply(s);
+  assert.ok(pane.ink.every((v) => !v)); assert.deepEqual(mirror.ink, pane.ink);
+  g.run(2.2); assert.equal(thickest(pane), 0);
+});
+
 test('B 房写不了也擦不了；道具拿在手里但离玻璃远时不起雾', () => {
   const g = setup(), { pane } = g;
   g.put(0, -1.7); g.put(1, 1.7); g.hold(0, 'kettle'); g.hold(1, 'ice'); g.run(8);
   assert.equal(Math.max(...pane.film), 0);
-  g.put(0, -0.8); g.put(1, 0.8); g.run(5.3); assert.ok(pane.ready);
+  g.put(0, -0.8); g.put(1, 0.8); g.run(5.3); assert.ok(full(pane));
   g.drop(1); g.run(0.1); g.ps[1].cmd.buttons = Btn.Use;
   for (let i = 0; i < 30; i++) { g.ps[1].cmd.yaw += 0.01; g.run(1 / 60); }
   assert.ok(pane.ink.every((v) => !v));

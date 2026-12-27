@@ -45,8 +45,8 @@ await run(async () => {
   await walkTo(B, 0.7, 22, 0.15); await aim(B, 0, 2.3, 22);
   const t0 = performance.now();
   await sleep(2200); await shot(A, '19-fogging');
-  await A.waitForFunction('__game.levels[0].pane.ready', { timeout: 8000 });
-  console.log(`就位后 ${((performance.now() - t0) / 1000).toFixed(1)} 秒可书写`);
+  await A.waitForFunction('__game.levels[0].amount > 0.99', { timeout: 8000 });
+  console.log(`就位后 ${((performance.now() - t0) / 1000).toFixed(1)} 秒凝满`);
   assert.ok(await ev<number>(A, `__game.voice.stats(${b}).gain`) < 0.001, '应完全隔音');
 
   await putDown(A); await putDown(B);

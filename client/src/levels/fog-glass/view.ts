@@ -52,7 +52,7 @@ export class FogGlassView implements LevelView {
   private puzzle: PuzzleView;
 
   constructor({ scene, send, sound, tuning: root }: LevelContext) {
-    this.panel = DEV_TOOLS && root ? createTuningPanel(root, (key, value) => send({ t: 'tune', key, value })) : null;
+    this.panel = DEV_TOOLS && root ? createTuningPanel(root, (key, value) => send({ t: 'tune', key, value }), () => send({ t: 'fog' })) : null;
     const texture = (w: number, h: number) => {
       const t = new THREE.DataTexture(new Uint8Array(w * h), w, h, THREE.RedFormat);
       t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
@@ -82,7 +82,7 @@ export class FogGlassView implements LevelView {
     if (msg.t === 'puzzle') { this.puzzle.receive(msg); return; }
     if (msg.t === 'placed') { this.puzzle.placed(msg.slot); return; }
     if (msg.t === 'config') { Object.assign(tuning, msg.config); this.panel?.refresh(); return; }
-    if (msg.t === 'film') { unpackFilm(msg.film, this.goal); this.pane.ready = msg.ready; this.pane.hot = msg.hot; this.pane.cold = msg.cold; this.pane.hold = msg.hold; return; }
+    if (msg.t === 'film') { unpackFilm(msg.film, this.goal); this.pane.hot = msg.hot; this.pane.cold = msg.cold; this.pane.hold = msg.hold; return; }
     if (msg.t === 'pane') unpackInk(msg.ink, this.pane.ink);
     else if (msg.t === 'ink') for (const s of msg.s) this.pane.apply(s);
     else return;
@@ -114,8 +114,8 @@ export class FogGlassView implements LevelView {
 
   /** 调参面板顶部的实时状态 */
   private get status() {
-    const { hot, cold, hold, ready } = this.pane, amount = this.amount;
+    const { hot, cold, hold } = this.pane, amount = this.amount;
     const stage = hot && cold ? (amount > 0.999 ? '已凝满' : '起雾中') : !amount ? '无雾' : hold ? `停留中，还剩 ${hold} 秒` : '消散中';
-    return `热水壶${hot ? '已就位' : '未靠近'} · 冰块${cold ? '已就位' : '未靠近'}\n雾 ${Math.round(amount * 100)}% · ${stage} · ${ready ? '可写' : '不可写'}`;
+    return `热水壶${hot ? '已就位' : '未靠近'} · 冰块${cold ? '已就位' : '未靠近'}\n雾 ${Math.round(amount * 100)}% · ${stage}`;
   }
 }

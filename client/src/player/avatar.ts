@@ -371,9 +371,9 @@ export class Avatar {
         goal.set(side * (near ? -0.05 : 0.16), 0.08, -0.62).applyAxisAngle(RIGHT, v.pitch).applyAxisAngle(UP, twist).add(shoulder);
         elbow.set(side * 0.22, 0.03, -0.03).applyAxisAngle(UP, twist).add(chest);
       } else busy = false;
-      if (touch && (held.cloth || i === 0)) { // 擦用双手按着布；写用左手，手掌放在笔尖旁边，不挡住刚写的字
+      if (touch && (held.cloth || point)) { // 擦用双手按着布；写时左键伸左手、右键伸右手，手掌放在笔尖旁边，不挡住刚写的字
         goal.set(touch.x - v.x, touch.y - v.y - (held.cloth ? 0 : 0.05), touch.z - v.z).applyAxisAngle(UP, -this.root.rotation.y);
-        goal.x += held.cloth ? side * held.grip * 0.7 : -0.03;
+        goal.x += held.cloth ? side * held.grip * 0.7 : side * 0.03;
         busy = true;
       }
       const reach = rig.reach[i];

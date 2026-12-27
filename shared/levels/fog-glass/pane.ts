@@ -3,7 +3,7 @@
 import { defaultConfig, FOG_SIDE, type GlassConfig } from './config.ts';
 import { GLASS, inside } from './layout.ts';
 import { lookDir } from '../../player/interact.ts';
-import { DT } from '../../player/sim.ts';
+import { Btn, DT } from '../../player/sim.ts';
 
 export const CELL_SIZE = 0.1, INK_RES = 100; // 水膜 10cm 一格；笔迹 1cm 一格
 export const FILM_W = Math.round(GLASS.w / CELL_SIZE), FILM_H = Math.round(GLASS.h / CELL_SIZE);
@@ -13,6 +13,9 @@ export const FINGER = 0, CLOTH = 1;
 const SOFT = 0.008; // 笔画边缘的过渡宽度
 /** [u0, v0, u1, v1, FINGER|CLOTH, 半径]，毫米整数，两端据此得到完全相同的笔迹。u 沿 +Z，v 向上 */
 export type Stroke = [number, number, number, number, number, number];
+
+/** 按着哪些键时手贴在玻璃上：空手时左右键各伸一只手，都能写；拿着布只有左键能擦，右键是放下。 */
+export const touchButtons = (holding: number) => (holding ? Btn.Use : Btn.Use | Btn.Drop);
 
 /** 从眼睛沿视线摸到玻璃的位置（米）；够不到、或不在起雾的那一侧则为 null。 */
 export function glassHit(eye: { x: number; y: number; z: number }, yaw: number, pitch: number, reach: number) {
@@ -41,8 +44,6 @@ export class Pane {
   config: GlassConfig;
   hot = false; cold = false;  // 两件道具是否就位
   hold = 0;                   // 还会停留多久（秒）
-  /** 整面凝满后变为真，可以书写；散到 minFilm 以下变为假。 */
-  ready = false;
 
   constructor(config = defaultConfig()) { this.config = config; }
 
@@ -60,13 +61,15 @@ export class Pane {
       }
     } else if (this.hold > 0) this.hold = Math.min(this.hold, c.holdSeconds) - DT;
     else for (let i = 0; i < film.length; i++) if (film[i]) film[i] = Math.max(0, film[i] - DT / c.fadeSeconds);
-    if (film.every((f) => f > 0.999)) this.ready = true;
-    else if (film.reduce((x, y) => x + y) / film.length < c.minFilm) this.ready = false;
   }
 
+  /** 测试用：不用道具，整面立刻凝满，笔迹清空；之后照常停留、消散。 */
+  fill() { this.film.fill(1); this.ink.fill(0); this.hold = this.config.holdSeconds; }
+
+  /** 只看手指下的那一格：看得见雾的地方就能写，不必等整面凝满。 */
   canWrite(u: number, v: number) {
     const i = Math.min(FILM_W - 1, Math.floor(u / CELL_SIZE)), j = Math.min(FILM_H - 1, Math.floor(v / CELL_SIZE));
-    return this.ready && this.film[j * FILM_W + i] > this.config.minFilm;
+    return this.film[j * FILM_W + i] > this.config.minFilm;
   }
 
   /** 画一笔或擦一下。重复执行结果不变。 */

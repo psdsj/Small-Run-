@@ -2,8 +2,8 @@
 import { puzzleRoom } from '../../shared/levels/fog-glass/layout.ts';
 import type { PuzzleRoom } from '../../shared/levels/level.ts';
 import { setParam } from '../../shared/levels/fog-glass/config.ts';
-import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke } from '../../shared/levels/fog-glass/pane.ts';
-import { Btn, type Command, eyeHeight, type PlayerState } from '../../shared/player/sim.ts';
+import { CLOTH, FINGER, glassHit, packFilm, packInk, Pane, sourceAt, type Stroke, touchButtons } from '../../shared/levels/fog-glass/pane.ts';
+import { type Command, eyeHeight, type PlayerState } from '../../shared/player/sim.ts';
 import { type LevelClientMsg, type LevelServerMsg, SNAPSHOT_EVERY } from '../../shared/protocol.ts';
 import type { PropKind } from '../../shared/world/props.ts';
 import { PuzzleRun } from './fog-glass-puzzle.ts';
@@ -30,6 +30,11 @@ export class FogGlassRun implements LevelRun {
 
   receive(msg: LevelClientMsg) {
     if (msg.t === 'tune' && this.host.tunable && setParam(this.pane.config, msg.key, msg.value)) this.host.broadcast({ t: 'config', config: this.pane.config });
+    if (msg.t === 'fog' && this.host.tunable) {
+      this.pane.fill();
+      this.strokes = []; this.touches.clear(); // 清空前的笔画不能再发出去
+      this.host.broadcast({ t: 'pane', ink: packInk(this.pane.ink) });
+    }
   }
 
   forget(id: number) { this.touches.delete(id); }
@@ -38,10 +43,10 @@ export class FogGlassRun implements LevelRun {
 
   use(p: { id: number; state: PlayerState }, cmd: Command) { return this.quiz.use(p, cmd); }
 
-  /** 空手按住左键书写，拿着布则擦拭。 */
+  /** 空手按住左键或右键书写，拿着布按住左键擦拭。 */
   step(p: { id: number; state: PlayerState }, cmd: Command) {
     const { config } = this.pane, s = p.state, cloth = s.holding < 0 && this.host.props[-s.holding - 1].spawn.kind === 'cloth';
-    const able = cmd.buttons & Btn.Use && !s.daze && (!s.holding || cloth);
+    const able = cmd.buttons & touchButtons(s.holding) && !s.daze && (!s.holding || cloth);
     const hit = able ? glassHit({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch, config.touchReach) : null;
     if (!hit || (!cloth && !this.pane.canWrite(hit.u, hit.v))) { this.touches.delete(p.id); return; }
     const touch = this.touches.get(p.id), at: [number, number] = [Math.round(hit.u * 1000), Math.round(hit.v * 1000)], from = touch ?? at;
@@ -66,8 +71,8 @@ export class FogGlassRun implements LevelRun {
   }
 
   private sendFilm() {
-    const { ready, hot, cold, hold } = this.pane;
-    const msg: LevelServerMsg = { t: 'film', film: packFilm(this.pane.film), ready, hot, cold, hold: Math.max(0, Math.ceil(hold)) }, key = JSON.stringify(msg);
+    const { hot, cold, hold } = this.pane;
+    const msg: LevelServerMsg = { t: 'film', film: packFilm(this.pane.film), hot, cold, hold: Math.max(0, Math.ceil(hold)) }, key = JSON.stringify(msg);
     if (key !== this.filmSent) this.host.broadcast(msg);
     this.filmSent = key;
   }

@@ -147,7 +147,7 @@ export class Avatar {
     this.bot = bot;
     const mat = (c: THREE.ColorRepresentation) => { const m = new THREE.MeshLambertMaterial({ color: c }); this.mats.push(m); return m; };
     const ball = () => { const m = mat('#ffffff'); m.map = dyeTexture(0); return m; }; // 一开始就带贴图，上色时才不用重新编译
-    // 胳膊、手和脚跟胸，腿跟臀
+    // 胳膊和手跟胸，腿和脚跟臀
     const headMat = ball(), chestMat = ball(), bellyMat = ball(), armMat = mat('#ffffff'), legMat = mat('#ffffff');
     const nearBelly = ball(), nearArm = mat('#ffffff'), nearLeg = mat('#ffffff');
     const white = mat('#ffffff'), black = mat('#1c1f24'), noseMat = this.noseMat = mat('#ff8a2a');
@@ -166,7 +166,7 @@ export class Avatar {
       const made: Rig = {
         near, root, belly: part(root, sphere, belly, 0, 0, 0, BELLY_R),
         arms: [0, 1].map(() => new Limb(root, limb, part(root, sphere, limb, 0, 0, 0, HAND_R))),
-        legs: [0, 1].map(() => new Limb(root, leg, part(root, shoe, limb, 0, 0, 0))),
+        legs: [0, 1].map(() => new Limb(root, leg, part(root, shoe, leg, 0, 0, 0))),
         reach: [0, 1].map(() => ({ hand: v3(), elbow: v3(), weight: 0 })),
       };
       if (near) root.traverse((o) => { o.castShadow = false; }); // 影子由完整的那套身体投

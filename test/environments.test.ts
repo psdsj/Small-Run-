@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { levels } from '../shared/levels/index.ts';
-import { type LevelId, levelWidth } from '../shared/levels/sites.ts';
+import { levelWidth } from '../shared/levels/sites.ts';
 import { spawnPoint } from '../shared/world/island.ts';
 import { solids, solidsNear } from '../shared/world/map.ts';
-import { terrainHeight, arrival, environmentAt, environments, levelSite, riverX, SPACING, STONES } from '../shared/world/terrain.ts';
+import { probe } from '../shared/world/solid.ts';
+import { terrainHeight, arrival, environmentAt, environments, levelArrival, levelSite, riverX, SPACING, STONES } from '../shared/world/terrain.ts';
 import { Btn, type Command, createState, type PlayerState, stepPlayer, TICK } from '../shared/player/sim.ts';
 
 const [, mountain, valley, flat] = environments;
@@ -73,7 +74,7 @@ test('跑着就能从踏脚石上过河，不下水', () => {
 test('关卡场地：每一关都在自己的占地里、在门线以南，没有别的东西；到达的地方是空地', () => {
   const mine = new Set(levels.flatMap((l) => l.solids));
   for (const l of levels) {
-    const { x, z } = levelSite(l.id as LevelId), half = levelWidth(l.id as LevelId) / 2;
+    const { x, z } = levelSite(l.id), half = levelWidth(l.id) / 2;
     for (const s of l.solids) {
       const ex = Math.abs(s.cos) * s.hx + Math.abs(s.sin) * s.hz, ez = Math.abs(s.sin) * s.hx + Math.abs(s.cos) * s.hz;
       assert.ok(Math.abs(s.x - x) + ex <= half && s.z - ez > z - 1, `${l.id} 超出占地：${s.x - x} ${s.z - z}`);
@@ -83,4 +84,5 @@ test('关卡场地：每一关都在自己的占地里、在门线以南，没�
   }
   for (const s of solids) if (environmentAt(s.x) === flat) assert.ok(mine.has(s), `多出来的东西：${s.x} ${s.z}`);
   for (let id = 1; id <= 12; id++) { const p = arrival(environments.indexOf(flat), id); assert.equal(solidsNear(p.x, p.z).length, 0); }
+  for (const l of levels) for (let id = 1; id <= 12; id++) { const p = levelArrival(l.id, id); assert.equal(environmentAt(p.x), flat); assert.ok(solidsNear(p.x, p.z).every((s) => probe(s, p.x, p.z).dist > 1), `${l.id} 门前不空`); }
 });

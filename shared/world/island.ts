@@ -1,5 +1,6 @@
 // 小岛上不属于任何关卡的东西：出生点、广场一带的游乐设施，以及散落的球、手电和对讲机。
 import { boothSolids, brushes } from './dye-booth.ts';
+import { hallSolids } from './level-hall.ts';
 import type { PropSpawn } from './props.ts';
 import { PALETTE, type Solid, solid } from './solid.ts';
 import { GROUND } from './terrain.ts';
@@ -36,6 +37,9 @@ add('box', -30, -32, 11, 12.6, 3.9, 0.9, RED);
 
 // 染色棚
 islandSolids.push(...boothSolids);
+
+// 关卡大厅
+islandSolids.push(...hallSolids);
 
 export const islandProps: PropSpawn[] = [
   { kind: 'ball', x: -4, z: 9, r: 0.24, color: '#f2c14e' }, { kind: 'ball', x: -2.5, z: 10, r: 0.24, color: '#e4572e' }, { kind: 'ball', x: -1, z: 9.2, r: 0.24, color: '#3d6fb6' },

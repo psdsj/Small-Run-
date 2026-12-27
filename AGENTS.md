@@ -79,7 +79,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 | `scripts/` | Windows 启动器；`release.mjs` 把 `dev` 发布到 `main` |
 | `test/` | `*.test.ts` 不需要浏览器；`browser*.ts` 用真实 Chrome 联机并截图 |
 
-关卡都在专门的关卡场地上，不放进自然环境。已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)、[摸黑的迷宫](docs/levels/maze.md)。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
+关卡都在专门的关卡场地上，不放进自然环境。已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)、[摸黑的迷宫](docs/levels/maze.md)。从小岛广场南边的关卡大厅传送过去。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
 
 ## 改完之后
 

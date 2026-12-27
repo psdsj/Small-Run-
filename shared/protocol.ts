@@ -4,7 +4,7 @@ import type { MazeClientMsg, MazeServerMsg } from './levels/maze/messages.ts';
 import type { Command, PlayerState } from './player/sim.ts';
 import type { Look } from './world/dyes.ts';
 
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -43,6 +43,7 @@ export type ServerMsg =
   | { t: 's'; time: number; ack: number; you: PlayerState; p: WirePlayer[]; b: WireProp[]; day: number }
   | { t: 'chat'; id: number; text: string }
   | { t: 'spin'; door: number }                                                // 有人穿过了转门，door 是它在 turnstiles 里的序号
+  | { t: 'warp'; level: number }                                                // 有人在关卡大厅按了第几关的按钮，只用来播放动画和声音
   | { t: 'doors'; shut: number[] }                                               // 关着门的解谜房，puzzleRooms 里的序号。刚进来时和变化时发
   | { t: 'hatches'; open: number[] }                                             // 开着的升降门，hatches 里的序号。刚进来时和变化时发
   | { t: 'rtc'; from: number; data: unknown }

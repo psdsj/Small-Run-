@@ -7,13 +7,14 @@ export type LevelId = keyof typeof WIDTHS;
 /** 相邻两关之间的空地 */
 const GAP = 12;
 
-const ids = Object.keys(WIDTHS) as LevelId[];
+/** 全部关卡，顺序与 shared/levels/index.ts 相同 */
+export const LEVEL_IDS = Object.keys(WIDTHS) as LevelId[];
 /** 整排多宽 */
-export const ROW = ids.reduce((n, id) => n + WIDTHS[id], GAP * (ids.length - 1));
+export const ROW = LEVEL_IDS.reduce((n, id) => n + WIDTHS[id], GAP * (LEVEL_IDS.length - 1));
 export const levelWidth = (id: LevelId) => WIDTHS[id];
 /** 这一关的中线离整排中心多远 */
 export function levelOffset(id: LevelId) {
   let x = -ROW / 2;
-  for (const other of ids) { if (other === id) break; x += WIDTHS[other] + GAP; }
+  for (const other of LEVEL_IDS) { if (other === id) break; x += WIDTHS[other] + GAP; }
   return x + WIDTHS[id] / 2;
 }

@@ -168,7 +168,7 @@ export interface Environment {
 /** 相邻环境中心的间隔 */
 export const SPACING = 2048;
 export const environments: Environment[] = [
-  { id: 'island', name: '小岛', about: '广场、道具和染色棚', x: 0, height: islandHeight, grid: new Grid(96, 2, islandHeight), path: [], edge: Infinity, spawn: { x: 0, z: 0, yaw: 0 } },
+  { id: 'island', name: '小岛', about: '广场、染色棚和关卡大厅', x: 0, height: islandHeight, grid: new Grid(96, 2, islandHeight), path: [], edge: Infinity, spawn: { x: 0, z: 0, yaw: 0 } },
   { id: 'mountain', name: '山川', about: '雪山、湖泊和云杉林', x: SPACING, height: mountainHeight, grid: new Grid(160, 2, mountainHeight), path: MOUNTAIN_PATH, edge: 136, spawn: { x: 4, z: 96, yaw: 0.12 } },
   { id: 'valley', name: '河谷', about: '蜿蜒的河与层状崖壁', x: SPACING * 2, height: valleyHeight, grid: new Grid(160, 2, valleyHeight), path: VALLEY_PATH, edge: 136, spawn: { x: riverX(108) + 19, z: 108, yaw: 0.1 } },
   { id: 'levels', name: '关卡', about: '全部关卡排成一排', x: -SPACING, height: flatHeight, grid: new Grid(FLAT_HALF, 2, flatHeight), path: [], edge: FLAT_HALF - 8, spawn: { x: 0, z: -12, yaw: Math.PI } },
@@ -186,8 +186,12 @@ export function terrainHeight(x: number, z: number) {
 /** 离小路中线多远；没有小路则为无穷大。 */
 export const pathDistance = (e: Environment, x: number, z: number) => nearPath(e.path, x, z).dist;
 
-/** 到达某个环境时站的位置；同时到的人围成一圈。 */
-export function arrival(index: number, id: number) {
-  const { x, spawn } = environments[index], a = id * 2.4, px = x + spawn.x + Math.cos(a) * 1.6, pz = spawn.z + Math.sin(a) * 1.6;
+/** 同时到的人围成一圈 */
+function gather(x: number, z: number, id: number) {
+  const a = id * 2.4, px = x + Math.cos(a) * 1.6, pz = z + Math.sin(a) * 1.6;
   return { x: px, y: terrainHeight(px, pz), z: pz };
 }
+/** 到达某个环境时站的位置 */
+export const arrival = (index: number, id: number) => gather(environments[index].x + environments[index].spawn.x, environments[index].spawn.z, id);
+/** 到达某一关时站的位置：正门前的空地 */
+export const levelArrival = (level: LevelId, id: number) => { const { x, z } = levelSite(level); return gather(x, z - 6, id); };

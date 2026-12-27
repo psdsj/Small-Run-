@@ -1,6 +1,7 @@
 // 一个关卡向世界提供的静态内容。只放数据：不要在关卡的 layout.ts 里引用 world/map.ts 或 player/，否则会循环引用。
 import type { PropSpawn } from '../world/props.ts';
 import type { Solid } from '../world/solid.ts';
+import type { LevelId } from './sites.ts';
 
 /** 轴对齐的长方体区域 */
 export interface Zone { x: [number, number]; y: [number, number]; z: [number, number] }
@@ -57,7 +58,7 @@ export interface Hatch {
 export interface Rivet { x: number; y: number; z: number; nx: number; nz: number }
 
 export interface LevelLayout {
-  id: string;
+  id: LevelId;
   /** 全部实体，含 walls */
   solids: Solid[];
   /** 不能隔着它伸手抓东西的墙；不能旋转 */

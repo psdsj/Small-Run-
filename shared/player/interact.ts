@@ -1,6 +1,7 @@
 // 抓取与搬运的几何规则。服务器据此判定，客户端据此画准星提示和手中的物体。
 import { inZone } from '../levels/level.ts';
 import { puzzleRooms, turnstiles, wallBetween } from '../world/map.ts';
+import { inHall, LEVEL_BUTTON_SIZE, LEVEL_BUTTONS } from '../world/level-hall.ts';
 import { CROUCH_H, eyeHeight, type PlayerState } from './sim.ts';
 
 const REACH = 1.5, REACH_UP = 1; // [原版] 从眼睛到目标表面；越往上看够得越近
@@ -56,6 +57,10 @@ export function aimOff(me: { x: number; y: number; z: number; h: number }, yaw: 
 }
 const PANEL_REACH = 1.6;           // 从眼睛到按钮、槽
 export const BUTTON_SLACK = 0.16;  // 准星允许偏离按钮中心的距离
+
+/** 准星对着关卡大厅里第几关的按钮，没有则为 -1。按钮是一大块画，指着哪里都算 */
+export const pickLevel = (me: { x: number; y: number; z: number; h: number }, yaw: number, pitch: number) =>
+  (inHall(me) ? LEVEL_BUTTONS.findIndex((b) => aimOff(me, yaw, pitch, b) < LEVEL_BUTTON_SIZE / 2) : -1);
 
 /** 准星对着哪个解谜房的门按钮，没有则为 -1。只能在房间里面按。 */
 export const pickDoorButton = (me: { x: number; y: number; z: number; h: number }, yaw: number, pitch: number) =>

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '../../shared/player/interact.ts';
+import { LONG_PRESS, pickDoorButton, pickLevel, pickTarget, pickTurnstile, WINDUP } from '../../shared/player/interact.ts';
 import { inDark, propSpawns, radioRoomAt, roomAt, shutGates, solidsNear, useDoors } from '../../shared/world/map.ts';
 import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
@@ -16,6 +16,7 @@ import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
 import type { LevelContext } from './levels/level.ts';
 import { DyeBooth } from './world/dye-booth.ts';
+import { LevelHall } from './world/level-hall.ts';
 import { Lens } from './world/lens.ts';
 import { GRIP } from './world/prop-models.ts';
 import { Props } from './world/props.ts';
@@ -86,6 +87,7 @@ const voice = new Voice((to, data) => net?.send({ t: 'rtc', to, data }));
 const sound: LevelContext['sound'] = (samples, at, volume) => voice.playAt(samples, at, volume);
 const props = new Props(scene, sound), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene, (samples, at, volume) => voice.playAt(samples, at, volume, true));
 const booth = new DyeBooth(scene, (on) => { if (session) avatars.get(session.id)?.avatar.reflect(on); });
+const hall = new LevelHall(scene, sound);
 useDoors(doors.state);
 const lifts = new Hatches(scene, doors.state, sound), rivetViews = new Rivets(scene, sound);
 const lens = new Lens(camera, $('hud'));
@@ -265,6 +267,7 @@ function onMessage(msg: ServerMsg) {
   else if (msg.t === 'doors') { doors.receive(msg.shut, !entering); }
   else if (msg.t === 'hatches') { lifts.receive(msg.open, !entering); entering = false; }
   else if (msg.t === 'spin') turnstiles.spin(msg.door);
+  else if (msg.t === 'warp') hall.press(msg.level);
   else if (msg.t === 's') session?.onSnapshot(msg);
   else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
 }
@@ -422,7 +425,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     for (const l of levels) l.update(dt, night, { dark, me, players: [...session.views.values()], isOpen: (i) => doors.state.isOpen(i), lift: (i) => lifts.lift(i) });
     turnstiles.update(dt); doors.update(dt); lifts.update(dt);
     const rivet = !me.hanging && !me.holding && !me.held ? pickRivet({ x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch) : -1;
-    rivetViews.update(session.views, rivet, dt); booth.update(camera, quality);
+    rivetViews.update(session.views, rivet, dt); booth.update(camera, quality); hall.update(dt);
     props.update(session.props, lens.seeing, lens.raised ? -me.holding : 0);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
     const inHand = session.props.get(-me.holding);
@@ -433,7 +436,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
       || (!me.holding && pickTarget(eye, eye.yaw, eye.pitch, others, session.props.values()) !== 0)
       || (held === 'brush' && !!useBrush(eye, eye.pitch, inHand!.dye, others.map((p) => ({ ...p, look: roster.find((q) => q.id === p.id)?.look ?? NO_LOOK }))))
       || (button >= 0 && !doors.moving(button))
-      || (!me.held && pickTurnstile(me, input.yaw, input.pitch) >= 0)));
+      || (!me.held && (pickTurnstile(me, input.yaw, input.pitch) >= 0 || pickLevel(me, input.yaw, input.pitch) >= 0))));
     placeCamera(me, dt);
     updateVoice(me);
     updateWindup(me, dt);

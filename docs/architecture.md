@@ -29,6 +29,8 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 关卡都放在专门的环境「关卡」里：一块平地，没有树石草和起伏，从西往东排成一排，正门朝北对齐，位置由 `shared/levels/sites.ts` 算出，`test/environments.test.ts` 检查有没有超出占地。先专注做关卡，以后再考虑融入自然环境。
 
+玩家从小岛广场南边的**关卡大厅**过去：后墙上每一关一个按钮，点一下传送到正门前。位置在 `shared/world/level-hall.ts`，判断准星的是 `interact.ts` 的 `pickLevel`，画面和声音在 `client/src/world/level-hall.ts`。按钮数和房间宽度随 `sites.ts` 里的关卡数自动变。
+
 ## 解谜房
 
 关门开始、开门中止的一组房间，是通用逻辑，关卡只提供位置并响应开关门。字段见 `shared/levels/level.ts` 的 `PuzzleRoom`，第一关的 `puzzleRoom` 是样板。

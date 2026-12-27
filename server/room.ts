@@ -7,11 +7,12 @@ import { DAY_MINUTES } from '../shared/world/day.ts';
 import { levels as layouts } from '../shared/levels/index.ts';
 import { DoorState, hatches, propSpawns, puzzleRooms, radioRoomAt, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
 import { hears, isRadio } from '../shared/world/props.ts';
+import { LEVEL_BUTTONS } from '../shared/world/level-hall.ts';
 import { type Look, startingLook } from '../shared/world/dyes.ts';
-import { terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
+import { terrainHeight, arrival, environments, levelArrival } from '../shared/world/terrain.ts';
 import { useBrush } from '../shared/player/paint.ts';
 import { pickRivet } from '../shared/player/rivet.ts';
-import { type Launch, launchVelocity, LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
+import { type Launch, launchVelocity, LONG_PRESS, pickDoorButton, pickLevel, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
 import { Btn, carryPoint, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/player/sim.ts';
 import { type Bot, createBots } from './bots.ts';
 import { createLevels } from './levels/index.ts';
@@ -345,9 +346,10 @@ export class Room {
     // 挂在铆钉上，或正要抓住铆钉：由 sim.ts 处理
     const rivet = s.hang > 0 || (!s.holding && !s.held && pickRivet({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch) >= 0);
     if (pressed(Btn.Use) && !rivet && (!p.bot || p.bot.grabs || s.holding)) {
-      const door = s.held ? -1 : pickTurnstile(s, cmd.yaw, cmd.pitch), button = pickDoorButton(s, cmd.yaw, cmd.pitch);
+      const door = s.held ? -1 : pickTurnstile(s, cmd.yaw, cmd.pitch), button = pickDoorButton(s, cmd.yaw, cmd.pitch), level = s.held || p.bot ? -1 : pickLevel(s, cmd.yaw, cmd.pitch);
       if (door >= 0) this.passTurnstile(p, door); // 先于抓取：抓取的准星有容差，会误抓到头上或旁边的人
       else if (button >= 0) this.toggleDoors(button);
+      else if (level >= 0) { this.broadcast({ t: 'warp', level }); this.moveTo(p, levelArrival(LEVEL_BUTTONS[level].level, p.id)); }
       else if (this.levels.some((l) => l.use(p, cmd))) { /* 关卡的机关已经处理 */ }
       else if (s.holding < 0) this.useTool(p, cmd);
       else if (!s.holding) this.grab(p, pickTarget(s, cmd.yaw, cmd.pitch, this.world.values(), this.props));

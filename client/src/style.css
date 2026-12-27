@@ -99,5 +99,6 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 .tuning .tabs, .tuning .page > div { display: flex; gap: 8px; }
 .tuning .tabs button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
 .tuning button { padding: 4px 10px; }
-#sounds > div { flex-wrap: wrap; }
+#sounds > div, #gm > div, .tuning .tabs { flex-wrap: wrap; }
+#maze-minimap { flex: none; width: clamp(200px, 26vw, 340px); border-radius: 12px; box-shadow: 0 0 0 2px var(--ink); }
 body:has(.tuning:not([hidden])) #pause { display: none; } /* 边调边看，不让菜单挡住玻璃 */

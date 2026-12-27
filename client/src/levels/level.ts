@@ -12,6 +12,20 @@ export interface LevelContext {
   sound(samples: Float32Array<ArrayBuffer>, at: { x: number; y: number; z: number }, volume: number): void;
   /** 调参面板（F2）里留给关卡参数的那一页；没有测试功能时为 null */
   tuning: HTMLElement | null;
+  /** 调参面板里“第二关 GM”那一页；没有测试功能时为 null */
+  gm: HTMLElement | null;
+}
+
+/** 每帧交给关卡的信息 */
+export interface FrameInfo {
+  /** 自己在没有光源的区域里（见 LevelLayout.dark）。点光源会透过墙，这时要关掉外面的灯 */
+  dark: boolean;
+  me: View | null;
+  players: readonly View[];
+  /** 第几扇升降门开着，序号是 map.ts 的 hatches 里的 */
+  isOpen(hatch: number): boolean;
+  /** 它的门板此刻升起了多高（米） */
+  lift(hatch: number): number;
 }
 
 export interface LevelView {
@@ -22,5 +36,5 @@ export interface LevelView {
   /** 准星指着的地方能不能用左键互动，能就点亮准星。held：手里的物品。抓取由主循环判断，不用管 */
   canUse(me: View, held: PropKind | null): boolean;
   /** 每帧一次。night：夜晚的程度，0–1 */
-  update(dt: number, night: number): void;
+  update(dt: number, night: number, frame: FrameInfo): void;
 }

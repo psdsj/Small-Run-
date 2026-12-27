@@ -1,5 +1,5 @@
 // 树与岩石的分布。固定种子，两端一致：改动这里任何一次 rnd() 调用，都会让之后的所有树石换位置。
-// 树和岩石不会避开新加的关卡：小岛上半径 28 米以内没有它们；更远处或其他环境里的关卡，要在这里留出空地。
+// 关卡都在专门的场地上（shared/levels/sites.ts），那里没有树石。小岛半径 28 米以内也没有；别处要放东西，得在这里留出空地。
 import { type Solid, solid } from './solid.ts';
 import { environments, noise, pathDistance, riverX, STONES, terrainHeight } from './terrain.ts';
 
@@ -25,7 +25,8 @@ export function scatterNature(): Solid[] {
   }
 
   // 山川与河谷里的树和岩石
-  for (const e of environments.slice(1)) {
+  for (const e of environments) {
+    if (e.id === 'island' || e.id === 'levels') continue;
     const valley = e.id === 'valley', taken: { x: number; z: number; r: number }[] = [];
     // 不挡住主要的视线：进来时望向湖或河，以及小路尽头的观景台
     const [endX, endZ] = e.path.at(-1)!, view = (x: number, z: number) => {

@@ -8,7 +8,7 @@ import { dyeTexture } from './dye-art.ts';
 import type { PropKind, PropSpawn } from '../../../shared/world/props.ts';
 
 /** 双手捧着小件时，手心离中线多远，按下面画的外形宽度定；球按半径算，不在这里 */
-export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.112, kettle: 0.16, ice: 0.145, cloth: 0.13, tile: 0.165, lens: 0.08, brush: 0.045 };
+export const GRIP: Record<Exclude<PropKind, 'ball'>, number> = { torch: 0.085, radio: 0.112, kettle: 0.16, ice: 0.145, cloth: 0.13, tile: 0.165, lens: 0.08, brush: 0.045, plate: 0.165, mic: 0.165 };
 
 const DARK = '#24282c', GREY = '#4a5157', CREAM = '#ece5d6', STEEL = '#c3c7ca', BRASS = '#c2974a', WOOD = '#8a5a35', LEATHER = '#5d3d2a';
 /** 颜料笔干净时的刷毛 */
@@ -239,6 +239,24 @@ function radio(kit: Kit, color: string, glow: THREE.Material) {
   kit.mesh(new THREE.SphereGeometry(0.008, 16, 12).translate(0, 0.102, 0), glow);
 }
 
+/** 广播器：台式的大对讲机，一个大喇叭，顶上有提手和粗天线 */
+function mic(kit: Kit, color: string, glow: THREE.Material) {
+  kit.add(box(0.3, 0.2, 0.13, 0.01), 'gloss', color, 0, -0.045, 0);
+  kit.add(box(0.306, 0.028, 0.136, 0.008), 'matte', DARK, 0, -0.15, 0); // 胶底
+  kit.add(box(0.302, 0.003, 0.132, 0.001), 'matte', DARK, 0, 0.03, 0); // 上下壳的合缝
+  kit.add(new THREE.CylinderGeometry(0.074, 0.074, 0.008, 48).rotateX(Math.PI / 2), 'matte', GREY, -0.055, -0.05, 0.067); // 喇叭
+  for (let i = 0; i < 9; i++) { const y = (i - 4) * 0.0145; kit.add(box(2 * Math.sqrt(0.066 ** 2 - y * y), 0.006, 0.004, 0.0012), 'matte', DARK, -0.055, -0.05 + y, 0.072); }
+  kit.add(box(0.084, 0.044, 0.006, 0.002), 'matte', DARK, 0.085, 0.0, 0.066);
+  kit.add(box(0.072, 0.032, 0.003, 0.001), 'gloss', '#8fa28a', 0.085, 0.0, 0.0695); // 屏幕
+  for (const x of [0.063, 0.107]) kit.add(new THREE.CylinderGeometry(0.015, 0.017, 0.018, 32).rotateX(Math.PI / 2), 'matte', DARK, x, -0.062, 0.073); // 旋钮
+  kit.add(box(0.075, 0.022, 0.012, 0.003), 'matte', CREAM, 0.085, -0.108, 0.069); // 通话键
+  for (const x of [-0.137, 0.137]) for (const y of [0.018, -0.125]) kit.add(new THREE.CylinderGeometry(0.004, 0.004, 0.003, 12).rotateX(Math.PI / 2), 'metal', STEEL, x, y, 0.066); // 螺丝
+  for (const x of [-0.1, 0.06]) kit.add(box(0.016, 0.05, 0.02, 0.003), 'metal', STEEL, x, 0.075, 0);
+  kit.add(box(0.19, 0.022, 0.028, 0.006), 'matte', DARK, -0.02, 0.105, 0); // 提手
+  kit.add(lathe([[0.017, 0.05], [0.017, 0.075, 0.002], [0.01, 0.082, 0.002], [0.008, 0.3, 0.004], [0, 0.3]], 24), 'matte', DARK, 0.125);
+  kit.mesh(new THREE.SphereGeometry(0.009, 16, 12).translate(0.127, 0.018, 0.066), glow);
+}
+
 /** 搪瓷水壶：深色包边，木提手，弯嘴朝前 */
 function kettle(kit: Kit, color: string) {
   kit.add(lathe([[0, -0.137], [0.118, -0.137, 0.008], [0.124, -0.1, 0.03], [0.112, 0.0, 0.05], [0.084, 0.046, 0.014], [0.076, 0.052]], 48), 'gloss', color);
@@ -359,7 +377,8 @@ export function buildProp({ kind, r, color }: PropSpawn): PropModel {
   else if (kind === 'ice') ice(kit, color);
   else if (kind === 'cloth') cloth(kit, color);
   else if (kind === 'lens') lens(kit, color);
-  else if (kind === 'tile') tile(kit, color, model.face = finish({ roughness: 0.8 }, 0.15));
+  else if (kind === 'tile' || kind === 'plate') tile(kit, color, model.face = finish({ roughness: 0.8 }, 0.15));
+  else if (kind === 'mic') mic(kit, color, model.glow = new THREE.MeshLambertMaterial({ color: '#7a2b20', emissive: '#ff3b1f', emissiveIntensity: 0 }));
   else if (kind === 'brush') brush(kit, color, model.paint = finish({ color: BRISTLE, map: dyeTexture(0), roughness: 0.4 }, 0.25));
   else if (kind === 'torch') torch(kit, color, model.glow = new THREE.MeshLambertMaterial({ color: '#fff6d8', emissive: '#fff1c0', emissiveIntensity: 0 }));
   else radio(kit, color, model.glow = new THREE.MeshLambertMaterial({ color: '#7a2b20', emissive: '#ff3b1f', emissiveIntensity: 0 }));

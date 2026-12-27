@@ -34,6 +34,8 @@ export class Input {
   onMute = () => {};
   onBots = () => {};
   private locked = false; private padActive = false;
+  // 按住左 Alt 临时放出鼠标（仅 DEV_TOOLS）。cursor 直到鼠标重新锁定才变回 false，期间照常走动、不弹菜单
+  private cursor = false; private altHeld = false;
   private keys = new Set<string>(); // 按住的键，鼠标键也在内
   private bindings = defaultBindings();
   private actions = new Map<string, Action>();
@@ -50,22 +52,32 @@ export class Input {
     this.setBindings(this.bindings);
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === canvas;
+      if (this.cursor) {
+        if (!this.locked) return;
+        if (this.altHeld) document.exitPointerLock(); // 还没锁上又按住了
+        else this.cursor = false;
+        return;
+      }
       if (!this.locked) this.padActive = false;
       this.release();
       onActive(this.active);
     });
-    window.addEventListener('blur', () => this.release());
+    window.addEventListener('blur', () => { this.release(); if (this.cursor) this.dropCursor(); }); // Alt+Tab 切走，收不到松开
     window.addEventListener('keydown', (e) => {
       if (!this.active || this.typing || (DEV_TOOLS && /^F[234]$/.test(e.code)) || e.code === 'Escape') return;
       e.preventDefault();
       if (e.repeat) return;
+      if (DEV_TOOLS && e.code === 'AltLeft') { this.showCursor(); return; }
       this.press(e.code);
     });
     // 打字时只放行编辑用的组合键。用捕获阶段，因为聊天框会阻止冒泡
     window.addEventListener('keydown', (e) => {
       if (this.active && this.typing && e.ctrlKey && !e.altKey && !EDIT_KEYS.has(e.code)) e.preventDefault();
     }, { capture: true });
-    window.addEventListener('keyup', (e) => this.lift(e.code));
+    window.addEventListener('keyup', (e) => {
+      if (DEV_TOOLS && e.code === 'AltLeft' && this.altHeld) { e.preventDefault(); void this.hideCursor(); } // 不拦下来，浏览器会把焦点移到菜单栏
+      this.lift(e.code);
+    });
     window.addEventListener('mousemove', (e) => {
       if (!this.locked || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; // 个别浏览器会报异常跳变
       this.look(-e.movementX * SENSITIVITY, -e.movementY * SENSITIVITY);
@@ -108,7 +120,25 @@ export class Input {
     this.keys.delete(code);
   }
 
-  get active() { return this.enabled && (this.locked || this.padActive); }
+  get active() { return this.enabled && (this.locked || this.cursor || this.padActive); }
+
+  private showCursor() {
+    if (!this.locked && !this.cursor) return; // 只用手柄时鼠标本来就没锁
+    this.cursor = this.altHeld = true;
+    document.exitPointerLock();
+  }
+  private async hideCursor() {
+    this.altHeld = false;
+    (document.activeElement as HTMLElement | null)?.blur(); // 刚点过的输入框不能继续吃掉按键
+    try { await this.canvas.requestPointerLock(); } catch { /* 见下 */ }
+    if (this.cursor && !this.altHeld && document.pointerLockElement !== this.canvas) this.dropCursor(); // 浏览器不让锁：照常弹出菜单，点一下继续
+  }
+  private dropCursor() {
+    this.cursor = this.altHeld = false;
+    this.release();
+    this.onActive(this.active);
+  }
+
 
   /**
    * 必须由用户手势触发。Ctrl+W 是"蹲着前进"，但浏览器会用它关闭标签页；
@@ -126,7 +156,7 @@ export class Input {
   }
 
   stop() {
-    this.enabled = this.padActive = false;
+    this.enabled = this.padActive = this.cursor = this.altHeld = false;
     this.release();
     if (document.pointerLockElement) document.exitPointerLock();
     if (document.fullscreenElement) void document.exitFullscreen();

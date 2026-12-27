@@ -36,12 +36,15 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 7. **测试** `test/my-level.test.ts` 测规则和完整流程；`test/browser-my-level.ts` 测画面，并加进 `package.json` 的 `test:browser`。
 8. **文档** `docs/levels/my-level.md`，并在 `AGENTS.md` 里列出。
 
-选址时注意：
+### 关卡场地
 
-- 坐标是世界坐标，三个环境沿 X 相隔 2048 米。换环境要加上 `environments[i].x`，地面高度用 `terrainHeight` 查。
-- 树和岩石不会自动避开关卡。小岛中心 28 米以内没有；其他地方要在 `shared/world/nature.ts` 里留出空地，这会改变之后所有树石的位置。
+所有关卡放在一个专门的环境「关卡」里：一块平地，没有树、石、草和起伏，从西往东排成一排，正门都朝北、对齐在一条线上。先专注做关卡，以后再考虑融入自然环境。
+
+- 在 `shared/levels/sites.ts` 的 `WIDTHS` 末尾写上新关卡的占地宽度，位置自动算出。
+- `layout.ts` 开头取 `levelSite('my-level')` 作为原点（正门那面墙的中点，关卡向 +Z 伸展），**所有坐标都从它算起**，不要写死世界坐标，也不要用 `x > 0` 这样的判断分左右。以后把某一关搬到别处，只改它的原点。
+- `test/environments.test.ts` 会检查每一关有没有超出自己的占地。
 - 转门只能沿 Z 方向通过，前后各留出 1.5 米空地，人会被送到那里；`walls` 里的墙不能旋转。
-- 模拟玩家在广场北侧、西侧和桥上活动，别挡住他们。
+- 模拟玩家只在小岛的广场北侧、西侧和桥上活动，不会到关卡场地来。
 
 ## 解谜房
 
@@ -52,12 +55,22 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 | 门的开关、碰撞、滑动动画，门按钮和它的准星 | 在 `layout.ts` 的 `puzzleRooms` 写明房间范围、门、按钮；按钮的外壳自己加进 `solids` |
 | 关门后隔音，开门后恢复 | 不要再写进 `rooms`，那是一直隔音的房间 |
 | 关门时，不在原来那一间里的本关道具回到原位 | 在 `LevelRun.doors(room, true)` 里出题、重置机关 |
-| 里面没人了自动开门；门滑动的 0.6 秒内按不动 | 在 `LevelRun.doors(room, false)` 里中止解谜、禁用机关 |
+| 能按到门按钮的那几间里没人了自动开门；门滑动的 0.6 秒内按不动 | 在 `LevelRun.doors(room, false)` 里中止解谜、禁用机关 |
 
-- 门沿 X 滑进墙里，那一侧的墙要比门宽、比门板厚；按钮贴在与 X 平行的墙上，每间至少一个。
+- `blocksRadio` 决定关门后对讲机通不通：第一关屏蔽，第二关放行。只隔绝直接说话的，查 `roomAt`；对讲机信号查 `radioRoomAt`。
+- 门默认沿 X 滑进墙里；装在与 Z 平行的墙上时写 `along: 'z'`，`hx`、`hz` 对调，样板是第二关总控室的门。滑进去的那一侧的墙要比门宽、比门板厚；按钮贴在与 X 平行的墙上，每间至少一个。
 - 门的开关状态在 `map.ts` 的 `DoorState`，每个游戏房间一份。在 `Room` 里新增会用到碰撞、抓取或隔音的公开方法时，开头要调用 `useDoors(this.doors)`，否则会用到别的游戏房间的门。
 
-转门（`turnstiles`）也是通用组件：点一下到另一侧，手里的东西留下。目前没有关卡在用，由 `test/turnstile.test.ts` 保证可用。
+转门（`turnstiles`）也是通用组件：点一下到另一侧，手里的东西留下。第二关的迷宫用它挡住手电。
+
+## 其他通用机制
+
+都是 `LevelLayout` 里的可选字段，关卡只写位置，目前只有第二关在用。
+
+- **升降门** `hatches`：由关卡规则开关，服务器调用 `LevelHost.setHatch`，开关状态和解谜房的门一起存在 `DoorState` 里。画面和声音在 `client/src/world/hatch.ts`。落下前由关卡自己检查门洞里有没有人。
+- **铆钉** `rivets`：影响移动，写在 `sim.ts`，对准的判断在 `shared/player/rivet.ts`，画面和声音在 `client/src/world/rivets.ts`。挂着时 `PlayerState.hang` 不为 0，不能用别的东西。不要钉在按钮、转门旁边，抓铆钉优先。
+- **无光区域** `dark`：镜头在里面时关掉日月和天光。点光源没有阴影，会透过墙，所以关卡的灯要按 `FrameInfo.dark` 开关。
+- **对讲机频道**：物品数据的 `net`。有 `net` 的频道里只有一台广播器（`mic`），它与各对讲机互通，对讲机之间不通；省略则是普通对讲机。规则在 `shared/world/props.ts` 的 `hears`，每个频道各自一次一人发话。
 
 ## 加一种物品
 
@@ -115,8 +128,8 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 ## 加一个环境
 
-1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`Environment.id` 加上新名字。菜单按钮会自动出现。
-2. `shared/world/nature.ts`：树石分布。目前按“是不是河谷”区分，加第四个环境时需要改这里。
+1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`WildId` 加上新名字。各环境的 `x` 要相隔 `SPACING`，中间不能空一格。菜单按钮会自动出现。
+2. `shared/world/nature.ts`：树石分布。目前按“是不是河谷”区分，再加自然环境时需要改这里。
 3. `client/src/env/`：`FOG` 加上雾的浓度；地面材质在 `ground.ts`，树、草、岩石在 `trees.ts`、`grass.ts`、`rocks.ts`。新的自然材质用 `shared.ts` 的 `natural()` 创建，才会有远处的山影、云影和空气感。
 
 ## 分支

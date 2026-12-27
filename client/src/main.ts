@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '../../shared/player/interact.ts';
-import { propSpawns, roomAt, shutGates, solidsNear, useDoors } from '../../shared/world/map.ts';
+import { inDark, propSpawns, radioRoomAt, roomAt, shutGates, solidsNear, useDoors } from '../../shared/world/map.ts';
 import { probe } from '../../shared/world/solid.ts';
 import { terrainHeight, type Environment, environmentAt, environments } from '../../shared/world/terrain.ts';
 import { Btn, carryPoint, eyeHeight } from '../../shared/player/sim.ts';
+import { pickRivet } from '../../shared/player/rivet.ts';
+import { hears, isRadio } from '../../shared/world/props.ts';
 import { reachOut } from '../../shared/world/ball.ts';
 import { MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protocol.ts';
 import { ballAt, useBrush } from '../../shared/player/paint.ts';
@@ -17,6 +19,8 @@ import { DyeBooth } from './world/dye-booth.ts';
 import { Lens } from './world/lens.ts';
 import { GRIP } from './world/prop-models.ts';
 import { Props } from './world/props.ts';
+import { Hatches } from './world/hatch.ts';
+import { Rivets } from './world/rivets.ts';
 import { PuzzleRooms } from './world/puzzle-room.ts';
 import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
@@ -83,8 +87,9 @@ const sound: LevelContext['sound'] = (samples, at, volume) => voice.playAt(sampl
 const props = new Props(scene, sound), turnstiles = new Turnstiles(scene), doors = new PuzzleRooms(scene, (samples, at, volume) => voice.playAt(samples, at, volume, true));
 const booth = new DyeBooth(scene, (on) => { if (session) avatars.get(session.id)?.avatar.reflect(on); });
 useDoors(doors.state);
+const lifts = new Hatches(scene, doors.state, sound), rivetViews = new Rivets(scene, sound);
 const lens = new Lens(camera, $('hud'));
-const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null });
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null, gm: dev?.gm ?? null });
 if (DEV_TOOLS) createSoundPanel(dev!.sounds, { 通用: previews, ...Object.fromEntries(levels.flatMap((l) => (l.sounds ? [[l.sounds.title, l.sounds.list]] : []))) }, (samples, distance) => voice.preview(samples, distance));
 let tunable = false, entering = false; // entering：刚连上，还没收到门的状态
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
@@ -138,12 +143,12 @@ chat.onkeydown = (e) => {
   if (e.key === 'Enter') { e.preventDefault(); if (chat.value.trim()) net?.send({ t: 'chat', text: chat.value }); closeChat(); }
   if (e.key === 'Escape') closeChat();
 };
-const isRadio = (holding = 0) => holding < 0 && propSpawns[-holding - 1].kind === 'radio';
 function showChat(id: number, text: string) {
   avatars.get(id)?.avatar.say(text);
   // [原版] 拿着对讲机打字，其他拿着对讲机的人也能收到
   const views = session?.views, mine = session && views?.get(session.id), theirs = views?.get(id);
-  if (id !== session?.id && isRadio(mine?.holding) && isRadio(theirs?.holding)) text = `${roster.find((p) => p.id === id)?.name ?? ''}：${text}`;
+  const to = propSpawns[-(mine?.holding ?? 0) - 1], from = propSpawns[-(theirs?.holding ?? 0) - 1];
+  if (id !== session?.id && to && from && hears(from, to)) text = `${roster.find((p) => p.id === id)?.name ?? ''}：${text}`;
   else if (id !== session?.id) return;
   $('said').textContent = text; $('said').hidden = false; clearTimeout(saidTimer); saidTimer = window.setTimeout(() => { $('said').hidden = true; }, 3000);
 }
@@ -184,7 +189,7 @@ function toLobby(error = '') {
   net = null; session = null; roster = []; here = null;
   for (const a of avatars.values()) a.avatar.dispose();
   avatars.clear();
-  doors.receive([], false);
+  doors.receive([], false); lifts.receive([], false);
   props.update(new Map(), false, 0);
   voice.stop();
   input.stop();
@@ -257,7 +262,8 @@ function onMessage(msg: ServerMsg) {
     }));
   } else if (msg.t === 'rtc') void voice.receive(msg.from, msg.data as never);
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
-  else if (msg.t === 'doors') { doors.receive(msg.shut, !entering); entering = false; }
+  else if (msg.t === 'doors') { doors.receive(msg.shut, !entering); }
+  else if (msg.t === 'hatches') { lifts.receive(msg.open, !entering); entering = false; }
   else if (msg.t === 'spin') turnstiles.spin(msg.door);
   else if (msg.t === 's') session?.onSnapshot(msg);
   else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
@@ -288,13 +294,18 @@ function heldBy(v: View) {
 function updateVoice(me: View) {
   const s = session!, here = roomAt(me.x, me.y, me.z), sameRoom = (p: { x: number; y: number; z: number }) => roomAt(p.x, p.y, p.z) === here;
   const speakers = new Map([...s.views].filter(([id]) => id !== s.id).map(([id, v]) => [id, { x: v.x, y: v.y + eyeHeight(v.h), z: v.z, yaw: v.yaw, sealed: !sameRoom(v) }]));
-  // 墙也屏蔽对讲机信号：发话的、收听的都得和我在同一个空间
-  const all = [...s.props.values()].filter((p) => p.kind === 'radio'), live = all.find((p) => p.on);
+  // 信号能到的对讲机才出声（有的解谜房连信号也屏蔽）；出声的那台要和我在同一个空间，我才听得到
+  const all = [...s.props.values()].filter((p) => isRadio(p.kind)), signal = (p: { x: number; y: number; z: number }) => radioRoomAt(p.x, p.y, p.z);
   voice.update({
     ears: { x: me.x, y: me.y + eyeHeight(me.h), z: me.z, yaw: input.yaw },
     speakers,
-    radioSpeaker: !live ? 0 : live.holder === s.id ? -1 : live.holder,
-    radios: live && !sameRoom(live) ? [] : all.filter((p) => p !== live && sameRoom(p)).map((p) => ({ x: p.x, y: p.y, z: p.z, mine: p.holder === s.id })),
+    channels: all.filter((p) => p.on).map((live) => {
+      const from = propSpawns[live.id - 1];
+      return {
+        net: from.net ?? '', speaker: live.holder === s.id ? -1 : live.holder,
+        outlets: all.filter((p) => hears(from, propSpawns[p.id - 1]) && signal(p) === signal(live) && sameRoom(p)).map((p) => ({ x: p.x, y: p.y, z: p.z, mine: p.holder === s.id })),
+      };
+    }),
   });
   for (const li of $('roster').children as HTMLCollectionOf<HTMLElement>) {
     const id = Number(li.dataset.id);
@@ -405,21 +416,24 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
   const me = session?.views.get(session.id);
   if (session && me) {
     noticePlace(me.x);
-    const night = setTime(DEV_TOOLS ? viewTime!(session.day) : session.day);
+    const dark = inDark(me.x, me.y + eyeHeight(me.h), me.z), night = setTime(DEV_TOOLS ? viewTime!(session.day) : session.day, dark);
     lens.update(!input.orbit && heldBy(me).lens && !!(me.buttons & Btn.Use), dt);
     syncAvatars(session.views, dt, night);
-    for (const l of levels) l.update(dt, night);
-    turnstiles.update(dt); doors.update(dt); booth.update(camera, quality);
+    for (const l of levels) l.update(dt, night, { dark, me, players: [...session.views.values()], isOpen: (i) => doors.state.isOpen(i), lift: (i) => lifts.lift(i) });
+    turnstiles.update(dt); doors.update(dt); lifts.update(dt);
+    const rivet = !me.hanging && !me.holding && !me.held ? pickRivet({ x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch) : -1;
+    rivetViews.update(session.views, rivet, dt); booth.update(camera, quality);
     props.update(session.props, lens.seeing, lens.raised ? -me.holding : 0);
     const others = [...session.views].map(([id, v]) => ({ ...v, id }));
     const inHand = session.props.get(-me.holding);
     const button = pickDoorButton(me, input.yaw, input.pitch);
     const eye = { ...me, id: session.id, yaw: input.yaw, pitch: input.pitch }, held = inHand?.kind ?? null;
-    $('crosshair').classList.toggle('target', levels.some((l) => l.canUse(eye, held))
+    $('crosshair').classList.toggle('target', !me.hanging && (rivet >= 0
+      || levels.some((l) => l.canUse(eye, held))
       || (!me.holding && pickTarget(eye, eye.yaw, eye.pitch, others, session.props.values()) !== 0)
       || (held === 'brush' && !!useBrush(eye, eye.pitch, inHand!.dye, others.map((p) => ({ ...p, look: roster.find((q) => q.id === p.id)?.look ?? NO_LOOK }))))
       || (button >= 0 && !doors.moving(button))
-      || (!me.held && pickTurnstile(me, input.yaw, input.pitch) >= 0));
+      || (!me.held && pickTurnstile(me, input.yaw, input.pitch) >= 0)));
     placeCamera(me, dt);
     updateVoice(me);
     updateWindup(me, dt);

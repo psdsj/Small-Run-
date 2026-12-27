@@ -3,15 +3,18 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Page } from 'puppeteer-core';
 import { DEV_TOOLS } from '../shared/flags.ts';
+import { SITE } from '../shared/levels/fog-glass/layout.ts';
 import { launch } from './harness.ts';
 
-const { open, play, idOf, walkTo, shot, run } = await launch(3979);
+const { open, play, idOf, travel, walkTo: walk, shot, run } = await launch(3979);
+// 下面的坐标都以 A、B 两间的门在 z = 18.45、玻璃在 x = 0 为准
+const X = SITE.x, Z = SITE.z - 18.45, walkTo = (p: Page, x: number, z: number, stop?: number) => walk(p, X + x, Z + z, stop);
 const ev = <T>(p: Page, code: string) => p.evaluate(code) as Promise<T>;
-const aim = (p: Page, x: number, y: number, z: number) => ev(p, `(() => { const g = __game, v = g.session.views.get(g.session.id), dx = ${x} - v.x, dz = ${z} - v.z;
+const aim = (p: Page, x: number, y: number, z: number) => ev(p, `(() => { const g = __game, v = g.session.views.get(g.session.id), dx = ${X + x} - v.x, dz = ${Z + z} - v.z;
   g.input.yaw = Math.atan2(-dx, -dz); g.input.pitch = Math.atan2(${y} - v.y - 1.35, Math.hypot(dx, dz)); })()`);
 const grab = async (p: Page, id: number) => {
   const b = await ev<{ x: number; y: number; z: number }>(p, `(({x,y,z})=>({x,y,z}))(__game.session.props.get(${id}))`);
-  await aim(p, b.x, b.y, b.z); await sleep(100); await p.mouse.click(400, 300, { delay: 60 }); await sleep(300);
+  await aim(p, b.x - X, b.y, b.z - Z); await sleep(100); await p.mouse.click(400, 300, { delay: 60 }); await sleep(300);
   assert.equal(await ev(p, '__game.session.views.get(__game.session.id).holding'), -id);
 };
 const putDown = async (p: Page) => { await p.mouse.click(400, 300, { button: 'right', delay: 60 }); await sleep(200); };
@@ -26,6 +29,7 @@ await run(async () => {
   const b = await idOf(B);
   await A.waitForFunction(`__game.voice.stats(${b})?.gain > 0.3`, { timeout: 8000 });
 
+  await travel(A, 'levels'); await travel(B, 'levels');
   await Promise.all([[A, -1], [B, 1]].map(async ([page, s]) => {
     const p = page as Page, side = s as number;
     await walkTo(p, side * 3, 15.5, 0.3);
@@ -85,7 +89,7 @@ await run(async () => {
   await A.waitForFunction("__game.levels[0].puzzle.msg.state === 'open'");
   const question = await ev<number[]>(A, '__game.levels[0].puzzle.msg.question');
   for (const [i, symbol] of question.entries()) {
-    const x = await ev<number>(B, `__game.session.props.get(${17 + symbol}).x`), z = 22 + (i - 2) * 0.52;
+    const x = await ev<number>(B, `__game.session.props.get(${17 + symbol}).x`) - X, z = 22 + (i - 2) * 0.52;
     await walkTo(B, x, 24.4, 0.15); await grab(B, 17 + symbol);
     await walkTo(B, 4.6, 23.2, 0.3); await walkTo(B, 5.2, z, 0.12); await walkTo(B, 5.62, z, 0.12);
     await aim(B, 6.2, 2.05, z); await sleep(200);

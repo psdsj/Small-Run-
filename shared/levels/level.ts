@@ -16,12 +16,13 @@ export interface Turnstile {
   accent: string;
 }
 
-/** 推拉门：沿 X 滑进旁边的墙里，平时开着。那一侧的墙要比门宽，且比门板厚。 */
+/** 推拉门：滑进旁边的墙里，平时开着。那一侧的墙要比门宽，且比门板厚。 */
 export interface SlidingDoor {
   x: number; z: number;
-  hx: number; hz: number;  // 门洞宽、门板厚的一半
+  hx: number; hz: number;  // 门洞宽、门板厚的一半；沿 Z 滑的反过来
   y: number; top: number;
-  slide: -1 | 1;           // 打开时往 X 的哪一侧滑
+  along?: 'z';             // 门装在与 Z 平行的墙上，沿 Z 滑；省略则沿 X
+  slide: -1 | 1;           // 打开时往 X（或 Z）的哪一侧滑
   accent: string;
 }
 /** 门按钮：贴在与 X 平行的墙上，face 为朝向（Z 方向）。坐标是外壳表面的中心 */
@@ -36,11 +37,24 @@ export interface PuzzleRoom {
   /** 关门后互相隔音，与外面也隔音；开着时声音照常传播 */
   rooms: Zone[];
   doors: SlidingDoor[];
-  /** 每间至少一个，否则里面的人出不来 */
+  /** 每间至少一个，否则里面的人出不来；有别的出口（如转门）的那间可以没有 */
   buttons: DoorButton[];
+  /** 关门后是否连对讲机也不通。为 false 时只隔绝直接说话 */
+  blocksRadio: boolean;
 }
 /** 门滑动用时（秒）。期间按钮按不动，免得两个人同时按，刚关上又打开 */
 export const SLIDE_SECONDS = 0.6;
+
+/** 升降门：由关卡的规则开关，平时关着，打开时升进上方的墙里。沿 X 或 Z 放都可以 */
+export interface Hatch {
+  x: number; z: number;
+  hx: number; hz: number;
+  y: number; top: number;
+  accent: string;
+}
+
+/** 铆钉：墙上可以抓住挂着的东西，见 shared/player/rivet.ts。(nx, nz) 是墙面朝外的方向 */
+export interface Rivet { x: number; y: number; z: number; nx: number; nz: number }
 
 export interface LevelLayout {
   id: string;
@@ -53,4 +67,8 @@ export interface LevelLayout {
   /** 一直隔音的房间：不同房间之间、室内外之间，语音、对讲机和文字聊天都不通 */
   rooms: Zone[];
   props: PropSpawn[];
+  hatches?: Hatch[];
+  rivets?: Rivet[];
+  /** 没有光源的区域：人在里面时，日光、天光都照不进来，只剩极弱的环境光（client/src/world/lighting.ts 的 darkAmbient） */
+  dark?: Zone[];
 }

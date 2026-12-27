@@ -12,7 +12,9 @@ const PARAMS: Record<LightKey | 'time', TuningParam> = {
   nightAmbient: param(6, 0.05, '夜里 · 环境光'),
   nightSky: param(3, 0.05, '夜里 · 天空和远雾亮度（倍）'),
   torch: param(40, 0.5, '手电'),
-  roomLamp: param(30, 0.5, '第一关室内灯'),
+  roomLamp: param(30, 0.5, '关卡室内灯'),
+  darkAmbient: param(2, 0.01, '第二关迷宫 · 环境光'),
+  darkGlow: param(1.5, 0.01, '第二关迷宫 · 按钮、图形、铆钉的微光'),
 };
 
 export function createLightPanel(root: HTMLElement) {

@@ -68,16 +68,16 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 | 目录 | 内容 |
 |---|---|
-| `shared/player/` | 角色控制器 `sim.ts`；抓取、搬运、投掷 `interact.ts`；颜料笔蘸色和上色 `paint.ts` |
+| `shared/player/` | 角色控制器 `sim.ts`；抓取、搬运、投掷 `interact.ts`；颜料笔蘸色和上色 `paint.ts`；铆钉 `rivet.ts` |
 | `shared/world/` | 地形、小岛设施、染色棚和颜料、树石分布、物品种类；`map.ts` 汇总成整个世界并提供碰撞查询 |
-| `shared/levels/` | 各关的场地、规则、参数、消息，每关一个目录 |
+| `shared/levels/` | 各关的场地、规则、参数、消息，每关一个目录；`sites.ts` 决定各关在关卡场地上的位置 |
 | `shared/protocol.ts` | 两端之间的消息 |
 | `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`；`levels/` 是各关的服务器规则 |
 | `client/src/` | 主循环与界面 `main.ts`，设置面板 `settings.ts`；`net/` 联机与语音，`player/` 人物与输入，`world/` 建筑、物品、光照，`env/` 自然景物，`levels/` 各关的画面 |
 | `scripts/` | Windows 启动器；`release.mjs` 把 `dev` 发布到 `main` |
 | `test/` | `*.test.ts` 不需要浏览器；`browser*.ts` 用真实 Chrome 联机并截图 |
 
-已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
+关卡都在专门的关卡场地上，不放进自然环境。已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)、[摸黑的迷宫](docs/levels/maze.md)。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
 
 ## 改完之后
 

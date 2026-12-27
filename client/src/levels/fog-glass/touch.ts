@@ -11,5 +11,5 @@ export const touching = (v: View) => (v.buttons & touchButtons(v.holding) ? glas
 export const stopAtGlass = (from: { x: number; y: number; z: number }, x: number, r: number) => {
   if (!inside(from)) return x;
   const limit = GLASS.half + r;
-  return from.x < 0 ? Math.min(x, -limit) : Math.max(x, limit);
+  return from.x < GLASS.x ? Math.min(x, GLASS.x - limit) : Math.max(x, GLASS.x + limit);
 };

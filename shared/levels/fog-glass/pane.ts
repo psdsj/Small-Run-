@@ -19,11 +19,11 @@ export const touchButtons = (holding: number) => (holding ? Btn.Use : Btn.Use | 
 
 /** 从眼睛沿视线摸到玻璃的位置（米）；够不到、或不在起雾的那一侧则为 null。 */
 export function glassHit(eye: { x: number; y: number; z: number }, yaw: number, pitch: number, reach: number) {
-  if (!inside(eye) || eye.x * FOG_SIDE < 0) return null;
-  const d = lookDir(yaw, pitch), side = eye.x < 0 ? -1 : 1, t = (side * GLASS.half - eye.x) / d.x;
+  if (!inside(eye) || (eye.x - GLASS.x) * FOG_SIDE < 0) return null;
+  const d = lookDir(yaw, pitch), side = eye.x < GLASS.x ? -1 : 1, x = GLASS.x + side * GLASS.half, t = (x - eye.x) / d.x;
   if (d.x * side >= 0 || t < 0 || t > reach) return null;
   const y = eye.y + d.y * t, z = eye.z + d.z * t, u = z - GLASS.z + GLASS.w / 2, v = y - GLASS.y;
-  return u < 0 || u > GLASS.w || v < 0 || v > GLASS.h ? null : { x: side * GLASS.half, y, z, u, v };
+  return u < 0 || u > GLASS.w || v < 0 || v > GLASS.h ? null : { x, y, z, u, v };
 }
 
 export interface Source { side: number; u: number; v: number }
@@ -31,8 +31,8 @@ export interface Source { side: number; u: number; v: number }
 export function sourceAt(p: { x: number; y: number; z: number }, near: number): Source | null {
   if (!inside(p)) return null;
   const u = p.z - GLASS.z + GLASS.w / 2, v = p.y - GLASS.y, cu = Math.max(0, Math.min(GLASS.w, u)), cv = Math.max(0, Math.min(GLASS.h, v));
-  const d = Math.hypot(Math.abs(p.x) - GLASS.half, u - cu, v - cv);
-  return d <= near ? { side: p.x < 0 ? -1 : 1, u: cu, v: cv } : null;
+  const d = Math.hypot(Math.abs(p.x - GLASS.x) - GLASS.half, u - cu, v - cv);
+  return d <= near ? { side: p.x < GLASS.x ? -1 : 1, u: cu, v: cv } : null;
 }
 
 // ---------- 起雾 ----------

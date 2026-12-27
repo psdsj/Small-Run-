@@ -66,14 +66,14 @@ export class FogGlassView implements LevelView {
     });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(GLASS.w, GLASS.h), this.material);
     mesh.rotation.y = -Math.PI / 2; // 贴图的 u 沿 +Z
-    mesh.position.set(0, GLASS.y + GLASS.h / 2, GLASS.z);
+    mesh.position.set(GLASS.x, GLASS.y + GLASS.h / 2, GLASS.z);
     scene.add(mesh);
     this.puzzle = new PuzzleView(scene, sound);
     // 每间顶上一盏常亮的灯，夜里也能写字
     for (const { side } of ROOMS) {
       const lamp = new THREE.PointLight('#fff0d8', lighting.roomLamp, 10, 1.2), shade = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.05, 24), new THREE.MeshBasicMaterial({ color: '#fff6e2' }));
-      lamp.position.set(side * 3.3, ROOF - 0.4, GLASS.z);
-      shade.position.set(side * 3.3, ROOF - 0.03, GLASS.z);
+      lamp.position.set(GLASS.x + side * 3.3, ROOF - 0.4, GLASS.z);
+      shade.position.set(GLASS.x + side * 3.3, ROOF - 0.03, GLASS.z);
       scene.add(lamp, shade); this.lamps.push(lamp);
     }
   }

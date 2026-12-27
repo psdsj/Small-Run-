@@ -92,6 +92,13 @@ export const paintSound = once(() => {
   return finish(out);
 });
 
+/** 手掌抓住铆钉：金属的一声"锵"，余音很短 */
+export const clangSound = once(() => {
+  const out = blank(0.35);
+  knock(out, 0, [[540, 1, 16], [1310, 0.6, 22], [2170, 0.3, 34]], 0.4, 1, 0.5);
+  return finish(out);
+});
+
 /** 推拉门滑一趟：滚轮的隆隆声随门的快慢起伏。关门时末尾撞上门框；开门时先松开门扣，到头轻轻一顿 */
 function slide(shut: boolean) {
   const out = blank(SLIDE_SECONDS + 0.3), n = Math.round(SLIDE_SECONDS * SOUND_RATE);
@@ -114,4 +121,4 @@ const shutSound = once(() => slide(true)), openSound = once(() => slide(false));
 export const doorSound = (shut: boolean) => (shut ? shutSound() : openSound());
 
 /** 给音效预览面板列出来 */
-export const previews: SoundList = DEV_TOOLS ? { 抓起道具: grabSound, 放下木头: woodSound, 按下按钮: pressSound, 颜料笔蘸颜料: dipSound, 颜料笔上色: paintSound, 推拉门关上: shutSound, 推拉门打开: openSound } : {};
+export const previews: SoundList = DEV_TOOLS ? { 抓起道具: grabSound, 放下木头: woodSound, 按下按钮: pressSound, 颜料笔蘸颜料: dipSound, 颜料笔上色: paintSound, 抓住铆钉: clangSound, 推拉门关上: shutSound, 推拉门打开: openSound } : {};

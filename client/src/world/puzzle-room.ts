@@ -28,7 +28,7 @@ function icon(shut: boolean) {
 export class PuzzleRooms {
   /** 预测移动、准星和语音都按它判断门是开是关 */
   readonly state = new DoorState();
-  private views: { panels: { mesh: THREE.Object3D; x: number; open: number }[]; caps: THREE.Object3D[]; faces: THREE.MeshLambertMaterial[]; closed: number; moving: number }[];
+  private views: { panels: { mesh: THREE.Object3D; axis: 'x' | 'z'; shut: number; open: number }[]; caps: THREE.Object3D[]; faces: THREE.MeshLambertMaterial[]; closed: number; moving: number }[];
   private icons = [icon(false), icon(true)];
   private sound: Sound;
 
@@ -38,17 +38,19 @@ export class PuzzleRooms {
     this.views = puzzleRooms.map(({ doors, buttons }) => {
       const faces: THREE.MeshLambertMaterial[] = [];
       const panels = doors.map((d) => {
+        const axis: 'x' | 'z' = d.along ?? 'x', [half, thick] = axis === 'x' ? [d.hx, d.hz] : [d.hz, d.hx];
         const mesh = new THREE.Group(), h = d.top - d.y, box = (w: number, tall: number, deep: number, mat: THREE.Material, x: number, y: number) => {
           const m = new THREE.Mesh(new THREE.BoxGeometry(w, tall, deep), mat);
           m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true;
           mesh.add(m);
         };
-        box(d.hx * 2, h, d.hz * 2, new THREE.MeshLambertMaterial({ color: d.accent }), 0, h / 2);
-        box(0.06, 0.5, d.hz * 2 + 0.03, dark, -d.slide * (d.hx - 0.2), 1.1); // 拉手，在后合上的那一侧
-        const open = d.x + d.slide * (d.hx * 2 - PEEK);
-        mesh.position.set(open, d.y, d.z);
+        box(half * 2, h, thick * 2, new THREE.MeshLambertMaterial({ color: d.accent }), 0, h / 2);
+        box(0.06, 0.5, thick * 2 + 0.03, dark, -d.slide * (half - 0.2), 1.1); // 拉手，在后合上的那一侧
+        const open = d[axis] + d.slide * (half * 2 - PEEK);
+        mesh.position.set(d.x, d.y, d.z); mesh.position[axis] = open;
+        if (axis === 'z') mesh.rotation.y = -Math.PI / 2; // 上面都按沿 X 滑来拼，转过来后 +X 变成 +Z
         scene.add(mesh);
-        return { mesh, x: d.x, open };
+        return { mesh, axis, shut: d[axis], open };
       });
       const caps = buttons.map((b) => {
         const cap = new THREE.Group(), face = new THREE.MeshLambertMaterial({ map: this.icons[0] }), plate = new THREE.Mesh(new THREE.CircleGeometry(b.r, 32), face);
@@ -83,7 +85,7 @@ export class PuzzleRooms {
       v.moving = Math.max(0, v.moving - dt);
       v.closed = Math.max(0, Math.min(1, v.closed + (shut ? dt : -dt) / SLIDE_SECONDS));
       const k = v.closed * v.closed * (3 - 2 * v.closed);
-      for (const p of v.panels) p.mesh.position.x = p.open + (p.x - p.open) * k;
+      for (const p of v.panels) p.mesh.position[p.axis] = p.open + (p.shut - p.open) * k;
       const press = v.moving > 0 ? -0.015 : 0.02;
       v.caps.forEach((cap, n) => {
         const b = puzzleRooms[i].buttons[n], goal = b.z + b.face * press;

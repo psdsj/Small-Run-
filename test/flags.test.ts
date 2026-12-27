@@ -19,7 +19,7 @@ test('打包出的网页只在开关打开时含有测试功能', async () => {
   const { output } = Array.isArray(result) ? result[0] : result as Extract<typeof result, { output: unknown }>;
   const text = output.map((f) => (f.type === 'chunk' ? f.code : /\.html$/.test(f.fileName) ? String(f.source) : '')).join('\n');
   assert.ok(text.includes('复制邀请链接'), '没取到网页内容');
-  for (const word of ['放入模拟玩家', '放入 / 移走模拟玩家', '第一关参数', '调参 · F2', '音效预览', '抽题翻页', '推拉门关上', '颜料笔蘸颜料', '复制当前值', '未确认指令', '"lag"|`lag`']) {
+  for (const word of ['放入模拟玩家', '放入 / 移走模拟玩家', '第一关参数', '调参 · F2', '音效预览', '抽题翻页', '推拉门关上', '颜料笔蘸颜料', '抓住铆钉', '图案板入槽', '第二关迷宫', '第二关 GM', '呼出小地图', '呼出光标', '直接开局', '传送到', '复制当前值', '未确认指令', '"lag"|`lag`']) {
     assert.equal(new RegExp(word).test(text), DEV_TOOLS, word);
   }
   assert.ok(!text.includes('__game'), '__game 只应在 npm run dev 时存在');
@@ -30,6 +30,8 @@ test('服务器只在开关打开时接受调参和模拟玩家', () => {
   const room = new Room('TEST'), id = room.join(ws, 'A', null)!;
   room.receive(id, ws, { t: 'bots', on: true });
   room.receive(id, ws, { t: 'tune', key: 'fogSeconds', value: 1 });
+  room.receive(id, ws, { t: 'maze-gm', act: 'start' }); room.tick();
+  assert.equal(log.some((m) => m.t === 'maze' && m.state === 'open'), DEV_TOOLS);
   const roster = log.findLast((m) => m.t === 'roster')!, config = log.findLast((m) => m.t === 'config')!;
   assert.equal(roster.players.length > 1, DEV_TOOLS);
   assert.equal(config.config.fogSeconds === 1, DEV_TOOLS);

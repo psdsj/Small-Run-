@@ -1,7 +1,8 @@
 // 角色控制器。纯函数式的固定步长模拟：服务器用它做权威计算，客户端用它做预测和回放。
 // 不要在这里引入随机数、时钟或渲染相关的东西。
 import { spawnPoint } from '../world/island.ts';
-import { propSpawns, shutGates, solidsNear } from '../world/map.ts';
+import { propSpawns, rivets, shutGates, solidsNear } from '../world/map.ts';
+import { hangPoint, pickRivet } from './rivet.ts';
 import { probe } from '../world/solid.ts';
 import { terrainHeight, WATER, environmentAt } from '../world/terrain.ts';
 
@@ -32,6 +33,7 @@ const LIFT_RATE = 5;
 const MAX_SLOPE = 1.2;         // 坡度（高/长）超过此值就走不上去，会往下滑
 const SLIDE_SPEED = 3;
 const STANCE_RATE = 4;         // 身高变化 m/s
+const HANG_SPEED = 7;          // 抓住铆钉后身体荡过去的速度
 const PUSH_SPEED = 1.5;        // 玩家互相挤开的速度；小于步行速度，因此不会被人堵死
 const PROP_TOP = 0.1;          // 脚底不低于物品顶面这么多，才算在它上面；走路碰到小件是踢开，不会迈上去
 const TOOL_REACH = 0.52;       // 小件捧在身前多远
@@ -68,6 +70,8 @@ export interface PlayerState {
   airTop: number;                     // 本次离地后的最高点，用于判断摔落
   daze: number;                       // 还要晕多久（秒）
   coyote: number; jumpBuf: number; jumpHeld: boolean;
+  hang: number;                       // 挂在第几个铆钉上，从 1 开始（0 = 没有）
+  useHeld: boolean;
 }
 
 /** 别的玩家在碰撞中只需要这些信息。 */
@@ -110,7 +114,7 @@ function wedged(b: PropCollider, nx: number, nz: number, self: number, others: M
 
 export function createState(id: number): PlayerState {
   const at = spawnPoint(id);
-  return { id, ...at, airTop: at.y, daze: 0, vx: 0, vy: 0, vz: 0, h: STAND_H, grounded: true, ride: 0, held: 0, holding: 0, lift: 0, coyote: 0, jumpBuf: 0, jumpHeld: false };
+  return { id, ...at, airTop: at.y, daze: 0, vx: 0, vy: 0, vz: 0, h: STAND_H, grounded: true, ride: 0, held: 0, holding: 0, lift: 0, coyote: 0, jumpBuf: 0, jumpHeld: false, hang: 0, useHeld: false };
 }
 
 /** a 是否（直接或间接）踩在 b 上或被 b 抱着。 */
@@ -225,12 +229,15 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
   s.lift += Math.max(-LIFT_RATE * DT, Math.min(LIFT_RATE * DT, up - s.lift));
   if (s.lift > lift && loadHit(s, cmd.yaw, others).depth > stuck + 1e-6) s.lift = lift; // 站在门楣底下举不起来
 
+  const use = has(Btn.Use), grabs = use && !s.useHeld;
+  s.useHeld = use;
+
   // 被抱着：位置由搬运者决定（见服务器 placeCarried），自己只能转头、挥手、改变姿势
   if (s.held) {
     s.h += Math.max(-STANCE_RATE * DT, Math.min(STANCE_RATE * DT, (has(Btn.Crouch | Btn.Sit) ? CROUCH_H : STAND_H) - s.h));
     s.airTop = s.y;
     s.vx = s.vy = s.vz = 0; s.grounded = false; s.ride = 0; s.coyote = 0; s.jumpBuf = 0;
-    s.jumpHeld = has(Btn.Jump);
+    s.jumpHeld = has(Btn.Jump); s.hang = 0;
     return;
   }
 
@@ -240,6 +247,21 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
   const target = swimming ? STAND_H : sit ? SIT_H : has(Btn.Crouch) ? CROUCH_H : STAND_H;
   if (target < s.h) s.h = Math.max(target, s.h - STANCE_RATE * DT);
   else if (target > s.h) s.h = Math.max(s.h, Math.min(target, s.h + STANCE_RATE * DT, ceiling(s) - s.y, s.h + loadHeadroom(s, cmd.yaw, others)));
+
+  // 铆钉：空手抓住就挂着不动，跳跃松手跳开，蹲下松手落下
+  if (!s.hang && grabs && !s.holding && !s.daze) s.hang = pickRivet({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch) + 1;
+  if (s.hang) {
+    const leap = has(Btn.Jump) && !s.jumpHeld;
+    if (leap) s.coyote = COYOTE * 2; // 借下面的跳跃起跳
+    if (leap || has(Btn.Crouch) || s.daze) { s.hang = 0; s.grounded = false; } else {
+      const to = hangPoint(rivets[s.hang - 1]), dx = to.x - s.x, dy = to.y - s.y, dz = to.z - s.z, k = Math.min(1, HANG_SPEED * DT / Math.max(1e-6, Math.hypot(dx, dy, dz)));
+      s.vx = s.vy = s.vz = 0; s.grounded = false; s.ride = 0; s.coyote = s.jumpBuf = 0; s.jumpHeld = has(Btn.Jump);
+      s.y += dy > 0 ? Math.max(0, Math.min(dy * k, ceiling(s) - s.h - s.y)) : dy * k;
+      slide(s, dx * k, dz * k);
+      s.airTop = s.y;
+      return;
+    }
+  }
 
   // 水平速度
   let len = Math.hypot(cmd.mx, cmd.mz);

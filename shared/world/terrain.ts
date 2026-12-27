@@ -1,6 +1,8 @@
 // 各个环境的地形。它们在同一个世界里沿 X 方向隔得很远，所以碰撞、联机、语音都不用区分环境。
 // 高度场由服务器和客户端各自算出，结果必须一致：只用整数哈希和确定的公式，不要引入随机数。
 
+import { type LevelId, levelOffset, ROW } from '../levels/sites.ts';
+
 /** 小岛中央平地的高度，以及各环境共同的水面高度 */
 export const GROUND = 1;
 export const WATER = 0;
@@ -147,8 +149,14 @@ function valleyHeight(x: number, z: number) {
   return carve(h + wall, VALLEY_PATH, x, z);
 }
 
+// ---------- 关卡场地：一块平地，见 shared/levels/sites.ts ----------
+const flatHeight = () => GROUND;
+const FLAT_HALF = Math.max(96, Math.ceil(ROW / 4) * 2 + 40);
+
+/** 有自然景物的环境 */
+export type WildId = 'island' | 'mountain' | 'valley';
 export interface Environment {
-  id: 'island' | 'mountain' | 'valley';
+  id: WildId | 'levels';
   name: string; about: string;
   x: number;                 // 中心的世界坐标（z 都是 0）
   grid: Grid;                // 能走的范围
@@ -160,12 +168,16 @@ export interface Environment {
 /** 相邻环境中心的间隔 */
 export const SPACING = 2048;
 export const environments: Environment[] = [
-  { id: 'island', name: '小岛', about: '广场、道具和第一关', x: 0, height: islandHeight, grid: new Grid(96, 2, islandHeight), path: [], edge: Infinity, spawn: { x: 0, z: 0, yaw: 0 } },
+  { id: 'island', name: '小岛', about: '广场、道具和染色棚', x: 0, height: islandHeight, grid: new Grid(96, 2, islandHeight), path: [], edge: Infinity, spawn: { x: 0, z: 0, yaw: 0 } },
   { id: 'mountain', name: '山川', about: '雪山、湖泊和云杉林', x: SPACING, height: mountainHeight, grid: new Grid(160, 2, mountainHeight), path: MOUNTAIN_PATH, edge: 136, spawn: { x: 4, z: 96, yaw: 0.12 } },
   { id: 'valley', name: '河谷', about: '蜿蜒的河与层状崖壁', x: SPACING * 2, height: valleyHeight, grid: new Grid(160, 2, valleyHeight), path: VALLEY_PATH, edge: 136, spawn: { x: riverX(108) + 19, z: 108, yaw: 0.1 } },
+  { id: 'levels', name: '关卡', about: '全部关卡排成一排', x: -SPACING, height: flatHeight, grid: new Grid(FLAT_HALF, 2, flatHeight), path: [], edge: FLAT_HALF - 8, spawn: { x: 0, z: -12, yaw: Math.PI } },
 ];
 /** 某处属于哪个环境 */
-export const environmentAt = (x: number) => environments[Math.max(0, Math.min(environments.length - 1, Math.round(x / SPACING)))];
+export const environmentAt = (x: number) => westToEast[Math.max(0, Math.min(westToEast.length - 1, Math.round((x - westToEast[0].x) / SPACING)))];
+const westToEast = environments.toSorted((a, b) => a.x - b.x);
+/** 一关的场地原点：正门那面墙的中点，关卡向 +Z 伸展。各关的坐标都从这里算起，以后要搬到别的地方只改这里 */
+export const levelSite = (id: LevelId) => ({ x: environments.find((e) => e.id === 'levels')!.x + levelOffset(id), z: 0 });
 
 export function terrainHeight(x: number, z: number) {
   const e = environmentAt(x);

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { NIGHT_FROM } from '../../../shared/world/day.ts';
 import { solids } from '../../../shared/world/map.ts';
 import { environmentAt } from '../../../shared/world/terrain.ts';
-import { FOG, Scenery } from '../env/index.ts';
+import { type Backdrop, createBackdrop, FOG } from '../env/index.ts';
 import { loadSurfaces, nature, warmUp } from '../env/shared.ts';
 import { createSky } from '../env/sky.ts';
 import { lighting, SHADER_BASE } from './lighting.ts';
@@ -57,13 +57,13 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
   scene.add(flag);
 
   // ---------- 环境：第一次走进去时生成，之后只切换显示 ----------
-  const built = new Map<string, Scenery>();
+  const built = new Map<string, Backdrop>();
   let ready = false; // 着色器编译好之前什么都不画；各个环境用的着色器相同，只需要等一次
-  let current: Scenery | null = null, quality = 2;
+  let current: Backdrop | null = null, quality = 2;
   function enter(x: number, camera: THREE.Camera) {
     const e = environmentAt(x);
     let next = built.get(e.id);
-    if (!next) { built.set(e.id, next = new Scenery(e, renderer)); next.setQuality(quality); scene.add(next.group); if (built.size === 1) void warmUp(renderer, scene, camera, scene).then(() => { ready = true; }); }
+    if (!next) { built.set(e.id, next = createBackdrop(e, renderer)); next.setQuality(quality); scene.add(next.group); if (built.size === 1) void warmUp(renderer, scene, camera, scene).then(() => { ready = true; }); }
     if (next === current) return;
     if (current) current.group.visible = false;
     current = next; next.group.visible = true;
@@ -98,8 +98,8 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
   const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const tone = (zenith: string, horizon: string, sunlight: string) => ({ zenith: new THREE.Color(zenith), horizon: new THREE.Color(horizon), sun: new THREE.Color(sunlight) });
   const day = tone('#2f6cb0', '#b4cfe0', '#fff0d8'), moonlit = new THREE.Color('#5a74a8'), dusk = tone('#4d6795', '#dcae93', '#ffb884'), dark = tone('#070d1f', '#18243d', '#9dbaff');
-  /** 设置时刻（0–1，0 为清晨），返回夜晚的程度（0–1）。 */
-  const setTime = (t: number) => {
+  /** 设置时刻（0–1，0 为清晨），返回夜晚的程度（0–1）。lightless：镜头在没有光源的区域里，日月和天光都照不进来 */
+  const setTime = (t: number, lightless = false) => {
     const night = smooth(NIGHT_FROM - 0.04, NIGHT_FROM + 0.03, t) * (1 - smooth(0.96, 1, t));
     const glow = Math.max(smooth(NIGHT_FROM - 0.12, NIGHT_FROM - 0.04, t) * (1 - smooth(NIGHT_FROM - 0.02, NIGHT_FROM + 0.04, t)), t < 0.06 ? 1 - t / 0.06 : 0, smooth(0.95, 1, t));
     nature.zenith.value.copy(day.zenith).lerp(dark.zenith, night).lerp(dusk.zenith, glow * 0.8);
@@ -112,6 +112,11 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
     ambient.intensity = mix(lighting.dayAmbient + lighting.duskAmbient * glow, lighting.nightAmbient);
     const dim = mix(1, lighting.nightSky); // 环境光的颜色取自天空，算完再调天空的亮度
     nature.zenith.value.multiplyScalar(dim); nature.horizon.value.multiplyScalar(dim);
+    if (lightless) {
+      sun.intensity = 0; ambient.intensity = lighting.darkAmbient;
+      ambient.color.set('#aebfd6'); ambient.groundColor.set('#77808c');
+      nature.zenith.value.multiplyScalar(0.01); nature.horizon.value.multiplyScalar(0.01);
+    }
     fog.color.copy(nature.horizon.value);
     // 草木透光、云和水面不受灯光对象影响，按同样的比例变
     const usualSun = mix(SHADER_BASE.daySun, SHADER_BASE.moon), usualAmbient = mix(SHADER_BASE.dayAmbient + SHADER_BASE.duskAmbient * glow, SHADER_BASE.nightAmbient);
@@ -120,8 +125,8 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
     if (night > 0.5) light.set(-14, 42, 20); else light.set(Math.cos(a) * 36, 10 + 30 * Math.sin(a), 18);
     light.normalize();
     nature.sunDir.value.copy(light); nature.sunColor.value.copy(sun.color).multiplyScalar((1 - 0.75 * night) * sun.intensity / usualSun);
-    nature.night.value = night; nature.time.value = performance.now() / 1000 % 3600;
-    return night;
+    nature.night.value = lightless ? 1 : night; nature.time.value = performance.now() / 1000 % 3600;
+    return lightless ? 1 : night;
   };
   return { scene, follow, setTime, setQuality, get ready() { return ready; } };
 }

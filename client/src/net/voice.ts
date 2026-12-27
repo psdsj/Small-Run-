@@ -42,8 +42,8 @@ interface Peer {
 export interface VoiceScene {
   ears: Pos;
   speakers: Map<number, Speaker>;
-  /** 对讲机：正在发话的玩家，以及除他手中那台以外的所有对讲机位置 */
-  radioSpeaker: number; radios: { x: number; y: number; z: number; mine: boolean }[];
+  /** 正在发话的对讲机频道：谁在说（-1 = 自己），以及会出声、我又听得到的那些对讲机的位置 */
+  channels: { net: string; speaker: number; outlets: { x: number; y: number; z: number; mine: boolean }[] }[];
 }
 
 export class Voice {
@@ -57,7 +57,7 @@ export class Voice {
   private peers = new Map<number, Peer>();
   private ice: RTCIceServer[] = [];
   private buffer = new Float32Array(512);
-  private radioWas = 0;
+  private onAir = new Map<string, number>(); // 上一帧正在发话的频道 → 我听到的响度
   private ears: Pos | null = null; // 上一帧听者的位置
   private losses: { lost: number; received: number }[] = [];
   private send: (to: number, data: Signal) => void;
@@ -133,30 +133,35 @@ export class Voice {
     const panTo = (x: number, z: number) => side(ears, x, z);
     this.myLevel = this.mic === 'on' ? this.meter(this.myMeter, this.myLevel) : 0;
 
-    // 离我最近、能听到的那台对讲机
-    let radio = { gain: 0, pan: 0 };
-    for (const r of scene.radios) {
-      const gain = r.mine ? 0.9 : attenuation(Math.hypot(r.x - ears.x, r.y - ears.y, r.z - ears.z)) * 0.8;
-      if (gain > radio.gain) radio = { gain, pan: r.mine ? 0 : panTo(r.x, r.z) };
+    // 各频道取离我最近、能听到的那台对讲机
+    const radios = new Map<number, { gain: number; pan: number }>(), ended = new Map(this.onAir);
+    for (const { net, speaker, outlets } of scene.channels) {
+      let radio = { gain: 0, pan: 0 };
+      for (const r of outlets) {
+        const gain = r.mine ? 0.9 : attenuation(Math.hypot(r.x - ears.x, r.y - ears.y, r.z - ears.z)) * 0.8;
+        if (gain > radio.gain) radio = { gain, pan: r.mine ? 0 : panTo(r.x, r.z) };
+      }
+      radios.set(speaker, radio);
+      const loud = Math.max(radio.gain, speaker === -1 ? 0.6 : 0);
+      if (!this.onAir.has(net)) this.click(1250, loud);
+      this.onAir.set(net, loud); ended.delete(net);
     }
-    if (scene.radioSpeaker !== this.radioWas) {
-      this.click(scene.radioSpeaker ? 1250 : 820, Math.max(radio.gain, scene.radioSpeaker === -1 || this.radioWas === -1 ? 0.6 : 0));
-      this.radioWas = scene.radioSpeaker;
-    }
+    for (const [net, loud] of ended) { this.click(820, loud); this.onAir.delete(net); }
 
     for (const [id, p] of this.peers) {
       const a = p.audio, s = scene.speakers.get(id);
       if (!a) continue;
       p.level = this.meter(a.meter, p.level);
-      if (!s || s.sealed) { set(a.gain.gain, 0); set(a.radio.gain, 0); continue; }
+      const radio = radios.get(id);
+      set(a.radio.gain, radio?.gain ?? 0); // 隔音只挡直接说话；对讲机通不通已经算在 channels 里
+      if (radio) set(a.radioPan.pan, radio.pan);
+      if (!s || s.sealed) { set(a.gain.gain, 0); continue; }
       const dx = ears.x - s.x, dz = ears.z - s.z, d = Math.hypot(dx, ears.y - s.y, dz), flat = Math.hypot(dx, dz) || 1;
       const away = flat < 0.5 ? 0 : Math.acos(Math.max(-1, Math.min(1, (-Math.sin(s.yaw) * dx - Math.cos(s.yaw) * dz) / flat))) / Math.PI;
       const blocked = d < 30 && sightBlocked(ears.x, ears.y, ears.z, s.x, s.y, s.z);
       set(a.gain.gain, attenuation(d) * (blocked ? 0.6 : 1));
       set(a.lowpass.frequency, 18000 * (900 / 18000) ** muffle(d, away, blocked));
       set(a.pan.pan, panTo(s.x, s.z));
-      set(a.radio.gain, scene.radioSpeaker === id ? radio.gain : 0);
-      set(a.radioPan.pan, radio.pan);
     }
   }
 
@@ -193,7 +198,7 @@ export class Voice {
 
   stop() {
     this.closeAll();
-    this.track?.stop(); this.track = null; this.myMeter = null; this.mic = 'pending'; this.radioWas = 0; this.ears = null;
+    this.track?.stop(); this.track = null; this.myMeter = null; this.mic = 'pending'; this.onAir.clear(); this.ears = null;
   }
 
   private async offer(id: number) {

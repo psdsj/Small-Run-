@@ -12,10 +12,13 @@ const RESYNC = 250;           // 播放进度偏差超过这么多毫秒就直�
 const MAX_CATCHUP = 10;       // 掉帧后一次最多补多少个 tick
 const SNAP_DISTANCE = 3;      // 误差超过此值视为瞬移，不做平滑
 
+const HANG_ARMS = Btn.RaiseL | Btn.RaiseR; // 挂在铆钉上时两手举着，动作和举双手一样
+
 export interface View {
   x: number; y: number; z: number; h: number;
   yaw: number; pitch: number; buttons: number; grounded: boolean;
   held: number; holding: number; lift: number;
+  hanging: boolean; // 挂在铆钉上
 }
 export interface PropView { id: number; x: number; y: number; z: number; r: number; holder: number; kind: PropKind; yaw: number; pitch: number; on: boolean; /** 颜料笔蘸着的颜料，0 = 干净 */ dye: number }
 interface Snapshot { time: number; players: Map<number, WirePlayer>; props: WireProp[] }
@@ -197,7 +200,7 @@ export class Session {
       if (entry.frame !== frame && old) { entry.smooth.x = entry.smooth.y = entry.smooth.z = 0; entry.smooth.add(old, pos); }
       entry.frame = frame;
       const o = entry.smooth;
-      const turn = carrier && kind === 'tile' ? Math.PI * carrier.lift : 0; // 图案牌：捧着时朝自己，举过头顶时转向前方给别人看
+      const turn = carrier && (kind === 'tile' || kind === 'plate') ? Math.PI * carrier.lift : 0; // 图案牌：捧着时朝自己，举过头顶时转向前方给别人看
       this.props.set(id, {
         id, r, kind, holder, on: kind !== 'brush' && state === 1, dye: kind === 'brush' ? state : 0, yaw: carrier ? carrier.yaw + turn : yaw, pitch: carrier?.pitch ?? 0,
         x: pos.x + o.x, y: pos.y + o.y, z: pos.z + o.z,
@@ -211,7 +214,7 @@ export class Session {
     const alpha = this.accumulator / DT, p = this.displayed(alpha), s = this.state, o = this.localSmooth;
     return {
       x: p.x + o.x, y: p.y + o.y, z: p.z + o.z, h: lerp(this.prev.h, s.h, alpha),
-      yaw: this.aim.yaw, pitch: this.aim.pitch, buttons: this.buttons, grounded: s.grounded,
+      yaw: this.aim.yaw, pitch: this.aim.pitch, buttons: s.hang ? this.buttons | HANG_ARMS : this.buttons, grounded: s.grounded, hanging: s.hang > 0,
       held: s.held, holding: s.holding, lift: lerp(this.prev.lift, s.lift, alpha),
     };
   }
@@ -240,7 +243,7 @@ export class Session {
     const o = entry.smooth;
     return {
       x: pos.x + o.x, y: pos.y + o.y, z: pos.z + o.z, h: lerp(a[6], b[6], k),
-      yaw: lerpAngle(a[4], b[4], k), pitch: lerp(a[5], b[5], k), buttons: b[7], grounded: b[8] === 1,
+      yaw: lerpAngle(a[4], b[4], k), pitch: lerp(a[5], b[5], k), buttons: b[8] === 2 ? b[7] | HANG_ARMS : b[7], grounded: b[8] === 1, hanging: b[8] === 2,
       held: b[10], holding: b[11], lift: lerp(a[12], b[12], k),
     };
   }

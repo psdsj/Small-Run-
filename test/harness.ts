@@ -61,6 +61,17 @@ async function walkTo(page: Page, x: number, z: number, stop = 0.25) {
     g.input.yaw = Math.atan2(-dx, -dz); requestAnimationFrame(f); })(); })`);
   await page.keyboard.up('w');
 }
+/** 从菜单里前往另一个环境，然后回到游戏 */
+async function travel(page: Page, env: string) {
+  await page.evaluate('document.exitPointerLock()');
+  await page.waitForSelector('#pause:not([hidden])');
+  const at = await page.evaluate('__game.session.state.x') as number;
+  await page.$eval(`#places [data-env="${env}"]`, (b) => (b as HTMLElement).click());
+  await page.waitForFunction(`Math.abs(__game.session.state.x - ${at}) > 500`, { timeout: 15_000 });
+  await sleep(500);
+  if (!await page.evaluate('__game.input.active')) await page.click('#resume', { delay: 20 });
+  await page.waitForFunction('__game.input.active', { timeout: 5000 });
+}
 const shot = (page: Page, name: string) => page.screenshot({ path: `test/shots/${name}.png` as `${string}.png` });
 
 /** 运行测试主体；失败时给每个页面截图。 */
@@ -71,5 +82,5 @@ const run = async (main: () => Promise<void>) => {
     process.exitCode = 1;
   } finally { await browser.close(); server.kill(); }
 };
-return { open, play, view, idOf, walkTo, shot, run };
+return { open, play, view, idOf, travel, walkTo, shot, run };
 }

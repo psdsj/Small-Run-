@@ -38,7 +38,8 @@ export class Props {
       const { root, gap, glow, face, paint } = buildProp(spawn), item: Item = { root, gap, last: null, holder: null, glow, paint, dye: 0 };
       if (spawn.kind === 'kettle') item.puffs = puffs('#ffffff');
       if (spawn.kind === 'ice') item.puffs = puffs('#d3f0ff');
-      if (face) { // 平时空白，透过透镜才有图案
+      if (face && spawn.kind === 'plate') face.map = symbolTexture(spawn.symbol ?? null, '#26303a', '#f4efe6');
+      else if (face) { // 平时空白，透过透镜才有图案
         face.map = blank;
         item.hint = { face, symbol: symbolTexture(spawn.symbol ?? null, '#26303a', '#f4efe6') };
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { WATER, type Environment } from '../../../shared/world/terrain.ts';
+import { WATER, type Environment, type WildId } from '../../../shared/world/terrain.ts';
 import type { Ground } from './ground.ts';
 import { HAZE, NOISE, reflection, shade, SKY, skyUniforms } from './shared.ts';
 
@@ -62,7 +62,7 @@ void main() {
 export interface Water { mesh: THREE.Mesh; setMirror: (on: boolean) => void }
 
 /** 水面。hidden：不必出现在倒影里的东西 */
-export function createWater(e: Environment, ground: Ground, fogDensity: number, hidden: () => THREE.Object3D[]): Water {
+export function createWater(e: Environment & { id: WildId }, ground: Ground, fogDensity: number, hidden: () => THREE.Object3D[]): Water {
   const { grid } = e, size = ground.far ? ground.far.half * 2 : 5000;
   const shader = {
     name: 'NatureWater', vertexShader, fragmentShader,

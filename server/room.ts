@@ -5,10 +5,12 @@ import { inZone, SLIDE_SECONDS, type Turnstile } from '../shared/levels/level.ts
 import { DEV_TOOLS } from '../shared/flags.ts';
 import { DAY_MINUTES } from '../shared/world/day.ts';
 import { levels as layouts } from '../shared/levels/index.ts';
-import { DoorState, propSpawns, puzzleRooms, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
+import { DoorState, hatches, propSpawns, puzzleRooms, radioRoomAt, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
+import { hears, isRadio } from '../shared/world/props.ts';
 import { type Look, startingLook } from '../shared/world/dyes.ts';
 import { terrainHeight, arrival, environments } from '../shared/world/terrain.ts';
 import { useBrush } from '../shared/player/paint.ts';
+import { pickRivet } from '../shared/player/rivet.ts';
 import { type Launch, launchVelocity, LONG_PRESS, pickDoorButton, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
 import { Btn, carryPoint, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/player/sim.ts';
 import { type Bot, createBots } from './bots.ts';
@@ -51,10 +53,21 @@ export class Room {
   private players = new Map<number, Player>();
   private world = new Map<number, PlayerState>(); // 只含在线玩家和模拟玩家
   private props = createProps();
-  private levels = createLevels({ props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg) });
+  private levels = createLevels({
+    props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg),
+    teleport: (id, to) => { const p = this.players.get(id); if (p) this.moveTo(p, to); },
+    isHatchOpen: (h) => this.doors.isOpen(hatches.indexOf(h)),
+    setHatch: (h, open) => {
+      const i = hatches.indexOf(h);
+      if (this.doors.isOpen(i) === open) return;
+      this.doors.setHatch(i, open);
+      for (const b of this.props) b.asleep = false;
+      this.broadcast({ t: 'hatches', open: this.doors.openHatches });
+    },
+  });
   private doors = new DoorState();
   private doorsAt = puzzleRooms.map(() => -Infinity); // 各解谜房的门上次开关是第几个 tick
-  private speaker = 0;                             // 正占用对讲机频道的玩家（半双工）
+  private speakers = new Map<string, number>();    // 各对讲机频道 → 正占用它的玩家（半双工）。普通对讲机的频道是空字符串
   private born = performance.now();
   private tickNo = 0;
   private botsAt = -Infinity;
@@ -77,6 +90,7 @@ export class Room {
     this.world.set(p.id, p.state);
     send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: DEV_TOOLS });
     send(ws, { t: 'doors', shut: this.doors.list });
+    send(ws, { t: 'hatches', open: this.doors.openHatches });
     for (const l of this.levels) l.welcome((msg) => send(ws, msg));
     this.sendRoster();
     return p.id;
@@ -158,7 +172,7 @@ export class Room {
     if (msg.t === 'bots') return DEV_TOOLS ? this.setBots(msg.on === true) : undefined;
     if (msg.t === 'travel') return this.travel(p, msg.to);
     if (msg.t === 'hello' || msg.t === 'ping') return;
-    if (msg.t !== 'c') { for (const l of this.levels) l.receive(msg); return; }
+    if (msg.t !== 'c') { for (const l of this.levels) l.receive(msg, p); return; }
     if (!Array.isArray(msg.c)) return;
     for (const w of msg.c.slice(0, 60)) {
       const c = unpackCommand(w);
@@ -167,12 +181,16 @@ export class Room {
     if (p.queue.length > MAX_QUEUE) p.queue.splice(0, p.queue.length - MAX_QUEUE);
   }
 
-  /** 前往另一个环境。手里的东西留在原处，免得道具被带走后别人解不了谜。 */
+  /** 前往另一个环境 */
   private travel(p: Player, to: unknown) {
-    if (!Number.isInteger(to) || !environments[to as number]) return;
+    if (Number.isInteger(to) && environments[to as number]) this.moveTo(p, arrival(to as number, p.id));
+  }
+
+  /** 瞬间移到某处。手里的东西留在原处，免得道具被带走后别人解不了谜。 */
+  private moveTo(p: Player, to: { x: number; y: number; z: number }) {
     this.letGo(p);
     for (const q of this.world.values()) if (q.ride === p.id) q.ride = 0;
-    Object.assign(p.state, arrival(to as number, p.id), { vx: 0, vy: 0, vz: 0, ride: 0, daze: 0, grounded: true });
+    Object.assign(p.state, to, { vx: 0, vy: 0, vz: 0, ride: 0, daze: 0, grounded: true, hang: 0 });
     p.state.airTop = p.state.y;
     for (const l of this.levels) l.forget(p.id);
   }
@@ -183,7 +201,13 @@ export class Room {
     p.chatAt = now;
     // 隔音房间内外也收不到彼此的文字，否则隔着玻璃就能看到气泡
     const here = roomAt(p.state.x, p.state.y, p.state.z);
-    for (const q of this.players.values()) if (q.ws && roomAt(q.state.x, q.state.y, q.state.z) === here) send(q.ws, { t: 'chat', id: p.id, text });
+    for (const q of this.players.values()) if (q.ws && (roomAt(q.state.x, q.state.y, q.state.z) === here || this.onAir(p, q))) send(q.ws, { t: 'chat', id: p.id, text });
+  }
+
+  /** 两人各拿着对讲机，p 说的话能传到 q 手里 */
+  private onAir(p: Player, q: Player) {
+    const from = propSpawns[-p.state.holding - 1], to = propSpawns[-q.state.holding - 1];
+    return !!from && !!to && hears(from, to) && radioRoomAt(p.state.x, p.state.y, p.state.z) === radioRoomAt(q.state.x, q.state.y, q.state.z);
   }
 
   expired(now: number) { return !this.humans.length && now - this.emptySince > EMPTY_ROOM_MS; }
@@ -263,10 +287,11 @@ export class Room {
     }
   }
 
-  /** 里面的人都掉线或去了别处：把门打开，否则外面的人再也进不去 */
+  /** 能按到门按钮的那几间里没人了（掉线或去了别处）：把门打开，否则外面的人再也进不去 */
   private freeEmptyRooms() {
     for (const i of this.doors.list) {
-      if (![...this.world.values()].some((s) => puzzleRooms[i].rooms.some((r) => inZone(r, s.x, s.y + 0.1, s.z)))) this.setDoors(i, false);
+      const { rooms, buttons } = puzzleRooms[i], inside = rooms.filter((r) => buttons.some((b) => inZone(r, b.x, b.y, b.z)));
+      if (![...this.world.values()].some((s) => inside.some((r) => inZone(r, s.x, s.y + 0.1, s.z)))) this.setDoors(i, false);
     }
   }
 
@@ -317,7 +342,9 @@ export class Room {
 
   private interact(p: Player, cmd: Command, pressed: (b: number) => boolean) {
     const s = p.state;
-    if (pressed(Btn.Use) && (!p.bot || p.bot.grabs || s.holding)) {
+    // 挂在铆钉上，或正要抓住铆钉：由 sim.ts 处理
+    const rivet = s.hang > 0 || (!s.holding && !s.held && pickRivet({ x: s.x, y: s.y + eyeHeight(s.h), z: s.z }, cmd.yaw, cmd.pitch) >= 0);
+    if (pressed(Btn.Use) && !rivet && (!p.bot || p.bot.grabs || s.holding)) {
       const door = s.held ? -1 : pickTurnstile(s, cmd.yaw, cmd.pitch), button = pickDoorButton(s, cmd.yaw, cmd.pitch);
       if (door >= 0) this.passTurnstile(p, door); // 先于抓取：抓取的准星有容差，会误抓到头上或旁边的人
       else if (button >= 0) this.toggleDoors(button);
@@ -335,7 +362,8 @@ export class Room {
     const prop = this.props[-p.state.holding - 1];
     if (prop.spawn.kind === 'brush') this.paint(p, prop, cmd);
     if (prop.spawn.kind === 'torch') prop.on = !prop.on;
-    if (prop.spawn.kind === 'radio' && !this.speaker) { this.speaker = p.id; p.talking = prop.on = true; }
+    const net = prop.spawn.net ?? '';
+    if (isRadio(prop.spawn.kind) && !this.speakers.has(net)) { this.speakers.set(net, p.id); p.talking = prop.on = true; }
   }
 
   /** 颜料笔：蘸颜料，或给别人身上的一个球上色 */
@@ -350,7 +378,8 @@ export class Room {
 
   private stopTalking(p: Player) {
     if (!p.talking) return;
-    p.talking = false; this.speaker = 0;
+    p.talking = false;
+    for (const [net, id] of this.speakers) if (id === p.id) this.speakers.delete(net);
     const prop = this.props[-p.state.holding - 1];
     if (prop) prop.on = false;
   }
@@ -420,7 +449,7 @@ export class Room {
     const wire: WirePlayer[] = [];
     for (const [id, s] of this.world) {
       const { yaw, pitch, buttons } = this.players.get(id)!.last;
-      wire.push([id, r3(s.x), r3(s.y), r3(s.z), r3(yaw), r3(pitch), r3(s.h), buttons, s.grounded ? 1 : 0, s.ride, s.held, s.holding, r3(s.lift)]);
+      wire.push([id, r3(s.x), r3(s.y), r3(s.z), r3(yaw), r3(pitch), r3(s.h), buttons, s.hang ? 2 : s.grounded ? 1 : 0, s.ride, s.held, s.holding, r3(s.lift)]);
     }
     const props = this.props.map((b): WireProp => [b.id, r3(b.x), r3(b.y), r3(b.z), b.holder, r3(b.yaw), b.dye || (b.on ? 1 : 0)]);
     const day = FIXED_DAY ? Number(FIXED_DAY) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;

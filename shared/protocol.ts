@@ -1,9 +1,10 @@
 // 客户端与服务器之间的消息定义。改动不兼容时递增 PROTOCOL_VERSION。
 import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
+import type { MazeClientMsg, MazeServerMsg } from './levels/maze/messages.ts';
 import type { Command, PlayerState } from './player/sim.ts';
 import type { Look } from './world/dyes.ts';
 
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -13,14 +14,14 @@ export interface RosterEntry { id: number; name: string; look: Look; bot?: true 
 
 /** [seq, buttons, mx, mz, yaw, pitch] */
 export type WireCommand = [number, number, number, number, number, number];
-/** [id, x, y, z, yaw, pitch, height, buttons, grounded, ride, held, holding, lift] */
-export type WirePlayer = [number, number, number, number, number, number, number, number, 0 | 1, number, number, number, number];
+/** [id, x, y, z, yaw, pitch, height, buttons, grounded, ride, held, holding, lift]。grounded：2 = 挂在铆钉上 */
+export type WirePlayer = [number, number, number, number, number, number, number, number, 0 | 1 | 2, number, number, number, number];
 /** [id, x, y, z, holder, yaw, state]。state：手电亮着、对讲机正在发话时为 1；颜料笔是蘸着的颜料编号；其余为 0 */
 export type WireProp = [number, number, number, number, number, number, number];
 
 /** 各关卡自己的消息，用 | 并入。所有消息的 t 不能重名。 */
-export type LevelClientMsg = FogGlassClientMsg;
-export type LevelServerMsg = FogGlassServerMsg;
+export type LevelClientMsg = FogGlassClientMsg | MazeClientMsg;
+export type LevelServerMsg = FogGlassServerMsg | MazeServerMsg;
 
 export type ClientMsg =
   | LevelClientMsg
@@ -43,6 +44,7 @@ export type ServerMsg =
   | { t: 'chat'; id: number; text: string }
   | { t: 'spin'; door: number }                                                // 有人穿过了转门，door 是它在 turnstiles 里的序号
   | { t: 'doors'; shut: number[] }                                               // 关着门的解谜房，puzzleRooms 里的序号。刚进来时和变化时发
+  | { t: 'hatches'; open: number[] }                                             // 开着的升降门，hatches 里的序号。刚进来时和变化时发
   | { t: 'rtc'; from: number; data: unknown }
   | { t: 'pong'; n: number };
 

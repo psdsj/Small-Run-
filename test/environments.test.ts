@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { levels } from '../shared/levels/index.ts';
+import { type LevelId, levelWidth } from '../shared/levels/sites.ts';
 import { spawnPoint } from '../shared/world/island.ts';
-import { solidsNear } from '../shared/world/map.ts';
-import { terrainHeight, arrival, environmentAt, environments, riverX, SPACING, STONES } from '../shared/world/terrain.ts';
+import { solids, solidsNear } from '../shared/world/map.ts';
+import { terrainHeight, arrival, environmentAt, environments, levelSite, riverX, SPACING, STONES } from '../shared/world/terrain.ts';
 import { Btn, type Command, createState, type PlayerState, stepPlayer, TICK } from '../shared/player/sim.ts';
 
-const [, mountain, valley] = environments;
+const [, mountain, valley, flat] = environments;
 const at = (x: number, z: number) => Object.assign(createState(1), { x, y: terrainHeight(x, z), z, airTop: terrainHeight(x, z) });
 const step = (p: PlayerState, cmd: Partial<Command>) => stepPlayer(p, { seq: 0, buttons: 0, mx: 0, mz: 1, yaw: 0, pitch: 0, ...cmd }, new Map());
 /** 朝目标走，返回是否在限时内走到 */
@@ -52,7 +54,7 @@ test('陡崖走不上去，连跳也不行', () => {
 });
 
 test('走不出边界，也到不了别的环境', () => {
-  for (const e of [mountain, valley]) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  for (const e of [mountain, valley, flat]) for (const [mx, mz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const p = at(e.x + mx * e.edge, mz * e.edge);
     for (let t = 0; t < 2 * TICK; t++) step(p, { mx, mz: -mz, buttons: Btn.Run });
     assert.ok(Math.abs(p.x - e.x) <= e.edge && Math.abs(p.z) <= e.edge);
@@ -66,4 +68,19 @@ test('跑着就能从踏脚石上过河，不下水', () => {
   const stones = Array.from({ length: 15 }, (_, i) => [valley.x + riverX(STONES) + (i - 7) * 1.75, STONES + Math.sin((i - 7) * 2.1) * 0.4]);
   for (const [x, z] of [...stones, [goal, STONES]]) assert.ok(walk(p, x, z, 5, Btn.Run, () => { lowest = Math.min(lowest, p.y); }), `停在 ${p.x - valley.x - riverX(STONES)}, ${p.z}`);
   assert.ok(lowest > -0.1, `最低到过 ${lowest}`);
+});
+
+test('关卡场地：每一关都在自己的占地里、在门线以南，没有别的东西；到达的地方是空地', () => {
+  const mine = new Set(levels.flatMap((l) => l.solids));
+  for (const l of levels) {
+    const { x, z } = levelSite(l.id as LevelId), half = levelWidth(l.id as LevelId) / 2;
+    for (const s of l.solids) {
+      const ex = Math.abs(s.cos) * s.hx + Math.abs(s.sin) * s.hz, ez = Math.abs(s.sin) * s.hx + Math.abs(s.cos) * s.hz;
+      assert.ok(Math.abs(s.x - x) + ex <= half && s.z - ez > z - 1, `${l.id} 超出占地：${s.x - x} ${s.z - z}`);
+      assert.ok(s.z + ez < flat.edge, `${l.id} 太深`);
+    }
+    for (const p of l.props) assert.ok(Math.abs(p.x - x) < half && p.z > z, `${l.id} 的 ${p.kind}`);
+  }
+  for (const s of solids) if (environmentAt(s.x) === flat) assert.ok(mine.has(s), `多出来的东西：${s.x} ${s.z}`);
+  for (let id = 1; id <= 12; id++) { const p = arrival(environments.indexOf(flat), id); assert.equal(solidsNear(p.x, p.z).length, 0); }
 });

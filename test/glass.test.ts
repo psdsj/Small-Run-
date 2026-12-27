@@ -35,7 +35,7 @@ test('缺一件、同一侧、放反、先后靠近但不同时，都不会起�
   const p = new Pane(); wait(p, 10, at(-1)); wait(p, 10, null, at(1)); assert.equal(thickest(p), 0);
   const { nearDistance } = defaultConfig();
   for (const [gap, works] of [[nearDistance - 0.02, true], [nearDistance + 0.02, false], [1.5, false]] as const) {
-    assert.equal(!!sourceAt({ x: -GLASS.half - gap, y: GROUND + 1.2, z: GLASS.z }, nearDistance), works, `${gap}m`);
+    assert.equal(!!sourceAt({ x: GLASS.x - GLASS.half - gap, y: GROUND + 1.2, z: GLASS.z }, nearDistance), works, `${gap}m`);
   }
 });
 
@@ -83,7 +83,7 @@ function setup() {
   const put = (i: number, x: number, z = GLASS.z) => Object.assign(state(i), { x, y: GROUND + 0.1, z, vx: 0, vz: 0 });
   const hold = (i: number, kind: string, nth = 0) => { const b = inner.props.filter((_, k) => propSpawns[k].kind === kind)[nth]; b.holder = ps[i].id; state(i).holding = -b.id; };
   const drop = (i: number) => { inner.props[-state(i).holding - 1].holder = 0; state(i).holding = 0; };
-  put(0, -0.8); put(1, 0.8);
+  put(0, GLASS.x - 0.8); put(1, GLASS.x + 0.8);
   (room as unknown as { setDoors(i: number, shut: boolean): void }).setDoors(0, true); run(0.1); // 关着门才隔音
   return { room, ps, log, inner, pane, state, run, put, hold, drop };
 }
@@ -140,9 +140,9 @@ test('测试用的立即起雾：整面凝满、笔迹清空，所有人同步�
 
 test('B 房写不了也擦不了；道具拿在手里但离玻璃远时不起雾', () => {
   const g = setup(), { pane } = g;
-  g.put(0, -1.7); g.put(1, 1.7); g.hold(0, 'kettle'); g.hold(1, 'ice'); g.run(8);
+  g.put(0, GLASS.x - 1.7); g.put(1, GLASS.x + 1.7); g.hold(0, 'kettle'); g.hold(1, 'ice'); g.run(8);
   assert.equal(Math.max(...pane.film), 0);
-  g.put(0, -0.8); g.put(1, 0.8); g.run(5.3); assert.ok(full(pane));
+  g.put(0, GLASS.x - 0.8); g.put(1, GLASS.x + 0.8); g.run(5.3); assert.ok(full(pane));
   g.drop(1); g.run(0.1); g.ps[1].cmd.buttons = Btn.Use;
   for (let i = 0; i < 30; i++) { g.ps[1].cmd.yaw += 0.01; g.run(1 / 60); }
   assert.ok(pane.ink.every((v) => !v));
@@ -154,16 +154,16 @@ test('文字聊天、抓取、抛掷、放下队友都过不了玻璃', () => {
   const g = setup();
   g.room.receive(g.ps[0].id, g.ps[0].ws, { t: 'chat', text: '密码是 7' });
   assert.ok(g.log[0].some((m) => m.t === 'chat')); assert.ok(!g.log[1].some((m) => m.t === 'chat'));
-  const eye = { ...g.state(0), x: -0.4 }, other = { ...g.state(1), x: 0.4 };
+  const eye = { ...g.state(0), x: GLASS.x - 0.4 }, other = { ...g.state(1), x: GLASS.x + 0.4 };
   assert.equal(pickTarget(eye, -Math.PI / 2, -0.2, [other], []), 0);
-  assert.equal(pickTarget({ ...eye, x: -1.5 }, -Math.PI / 2, -0.2, [{ ...other, x: -0.5 }], []), other.id, '同一间里照常能抓');
+  assert.equal(pickTarget({ ...eye, x: GLASS.x - 1.5 }, -Math.PI / 2, -0.2, [{ ...other, x: GLASS.x - 0.5 }], []), other.id, '同一间里照常能抓');
 
   for (const b of g.inner.props) for (const y of [0.9, 1.5, 2.2]) {
-    Object.assign(b, { x: -1.5, y: GROUND + y, z: GLASS.z + 0.3, vx: 13, vy: 1, vz: 0, holder: 0, asleep: false });
-    for (let t = 0; t < 60; t++) { g.room.tick(); assert.ok(b.x < 0, `物品 ${b.id} 穿过了玻璃`); }
-    Object.assign(b, { x: 0, z: -40, asleep: true });
+    Object.assign(b, { x: GLASS.x - 1.5, y: GROUND + y, z: GLASS.z + 0.3, vx: 13, vy: 1, vz: 0, holder: 0, asleep: false });
+    for (let t = 0; t < 60; t++) { g.room.tick(); assert.ok(b.x < GLASS.x, `物品 ${b.id} 穿过了玻璃`); }
+    Object.assign(b, { x: GLASS.x, z: -40, asleep: true });
   }
-  g.put(0, -0.31); g.state(0).holding = g.ps[1].id; g.state(1).held = g.ps[0].id; g.run(0.1);
+  g.put(0, GLASS.x - 0.31); g.state(0).holding = g.ps[1].id; g.state(1).held = g.ps[0].id; g.run(0.1);
   g.ps[0].cmd.buttons = Btn.Drop; g.run(0.05); g.ps[0].cmd.buttons = 0; g.run(0.5);
   assert.equal(g.state(0).holding, 0);
   assert.equal(roomAt(g.state(1).x, g.state(1).y, g.state(1).z), 1, '队友应还在 A 房');

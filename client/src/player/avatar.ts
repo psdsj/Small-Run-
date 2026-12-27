@@ -24,7 +24,26 @@ const NEAR_BACK = 0.37, NEAR_SHOULDER = v3(0.313, -0.212, 0.028);
 const NEAR_RAISE = { depth: 0.8, up: 0.66 };
 
 const sphere = new THREE.SphereGeometry(1, 32, 20);
-const nose = new THREE.CapsuleGeometry(0.047, 0.112, 8, 20).rotateX(Math.PI / 2);
+// 头照原版：两侧各一只贴着头面的大眼睛，和喙成直角，正面只看得到一点边；喙是一截短圆柱，与头同色
+const BEAK_R = 0.043, BEAK_OUT = 0.112, BEAK_ROOT = 0.12;
+/** 原点在喙根，说话时从根部往外鼓 */
+const beak = new THREE.CapsuleGeometry(BEAK_R, HEAD_R + BEAK_OUT - BEAK_ROOT - BEAK_R, 10, 24).rotateX(Math.PI / 2);
+{
+  beak.computeBoundingBox();
+  beak.translate(0, 0, BEAK_ROOT - HEAD_R - BEAK_OUT - beak.boundingBox!.min.z);
+  // 按从头心看过去的方向取头的贴图，渐变和花纹从头上接着延伸到喙
+  const p = beak.getAttribute('position'), uv = beak.getAttribute('uv');
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i) - BEAK_ROOT;
+    uv.setXY(i, 0.75 + Math.atan2(x, -z) / (Math.PI * 2), 1 - Math.acos(y / Math.hypot(x, y, z)) / Math.PI);
+  }
+}
+/** 眼白和瞳孔是同一个球面的外圈和中心，互不重叠，远看不会闪。CURVE：这个球面的半径，比头小，所以略微鼓出 */
+const EYE_R = 0.08, PUPIL_R = 0.052, CURVE = 0.13;
+const eyePart = (side: number, from: number, to: number) => new THREE.SphereGeometry(CURVE, 40, 8, 0, Math.PI * 2, from, to - from)
+  .translate(0, Math.sqrt(HEAD_R ** 2 - EYE_R ** 2) - Math.sqrt(CURVE ** 2 - EYE_R ** 2), 0).rotateZ(-side * Math.PI / 2);
+const RIM = Math.asin(PUPIL_R / CURVE), EDGE = Math.asin(EYE_R / CURVE) + 0.03; // 边缘多出一点，埋进头里
+const eyes = [-1, 1].map((side) => ({ white: eyePart(side, RIM, EDGE), pupil: eyePart(side, 0, RIM) }));
 /** 平底、圆头的脚；原点在脚踝，离脚底 ANKLE */
 const ANKLE = 0.04;
 const shoe = new THREE.CapsuleGeometry(0.046, 0.13, 10, 20).rotateX(Math.PI / 2);
@@ -130,7 +149,7 @@ export class Avatar {
   private mats: THREE.Material[] = [];
   private last: { x: number; y: number; z: number; base: number } | null = null;
   private windup = 0; private held = 0; private lift = 0; private act: { kind: 'kick' | 'throw' | 'lob'; t: number } | null = null;
-  private nose: THREE.Mesh; private eyeMat: THREE.MeshLambertMaterial;
+  private beak: THREE.Mesh; private eyeMat: THREE.MeshLambertMaterial;
   private vx = 0; private vy = 0; private vz = 0; private bodyYaw: number | null = null;
   private time = Math.random() * 60; private beat = Math.random(); private phase = 0; private calm = 0;
   private airTop = -Infinity; private daze = Infinity;
@@ -140,7 +159,7 @@ export class Avatar {
   private bot: boolean;
   /** 头、胸、臀各自的材质：球面带花纹，连着它的四肢只用主色。臀和四肢另有第一人称的一份 */
   private paints: { balls: THREE.MeshLambertMaterial[]; limbs: THREE.MeshLambertMaterial[] }[];
-  private noseMat: THREE.MeshLambertMaterial; private look = '';
+  private look = '';
   private firstPerson = false; private nearShown = false;
 
   constructor(name: string, bot = false) {
@@ -150,9 +169,9 @@ export class Avatar {
     // 胳膊和手跟胸，腿和脚跟臀
     const headMat = ball(), chestMat = ball(), bellyMat = ball(), armMat = mat('#ffffff'), legMat = mat('#ffffff');
     const nearBelly = ball(), nearArm = mat('#ffffff'), nearLeg = mat('#ffffff');
-    const white = mat('#ffffff'), black = mat('#1c1f24'), noseMat = this.noseMat = mat('#ff8a2a');
+    const white = mat('#ffffff'), black = mat('#1c1f24');
     this.paints = [{ balls: [headMat], limbs: [] }, { balls: [chestMat], limbs: [armMat, nearArm] }, { balls: [bellyMat, nearBelly], limbs: [legMat, nearLeg] }];
-    this.bodyMats = [headMat, chestMat, bellyMat, armMat, legMat, white, black, noseMat];
+    this.bodyMats = [headMat, chestMat, bellyMat, armMat, legMat, white, black];
 
     const part = (parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, sx = 1, sy = sx, sz = sx) => {
       const mesh = new THREE.Mesh(geo, m);
@@ -176,12 +195,9 @@ export class Avatar {
     this.near = rig(true, nearArm, nearBelly, nearLeg);
     this.chest = part(this.body.root, sphere, chestMat, 0, 0, 0, CHEST_R);
     part(this.head, sphere, headMat, 0, 0, 0, HEAD_R);
-    this.nose = part(this.head, nose, noseMat, 0, -0.01, -0.18);
+    this.beak = part(this.head, beak, headMat, 0, 0, -BEAK_ROOT);
     this.eyeMat = white; white.emissive.set('#ffffff');
-    for (const s of [-1, 1]) {
-      part(this.head, sphere, white, s * 0.067, 0.05, -0.115, 0.05);
-      part(this.head, sphere, black, s * 0.073, 0.054, -0.151, 0.023);
-    }
+    for (const eye of eyes) { part(this.head, eye.white, white, 0, 0, 0); part(this.head, eye.pupil, black, 0, 0, 0); }
     this.body.root.add(this.head);
     this.tag = label(name);
     this.root.add(this.tag);
@@ -203,8 +219,6 @@ export class Avatar {
       for (const m of this.paints[i].balls) m.map = dyeTexture(dye);
       for (const m of this.paints[i].limbs) m.color.set(dyeOf(dye).colors[0]);
     });
-    const { h, s } = new THREE.Color(dyeOf(look[0]).colors[0]).getHSL({ h: 0, s: 0, l: 0 });
-    this.noseMat.color.set(s > 0.4 && h > 0.01 && h < 0.11 ? '#ffd23f' : '#ff8a2a'); // 橙色的头换黄鼻子
   }
 
   /** 名牌贴近镜头时隐藏，否则抱着队友会挡住整个视野。 */
@@ -261,7 +275,7 @@ export class Avatar {
     const wind = Math.max(0, this.windup - LONG_PRESS) / (WINDUP - LONG_PRESS);
 
     // 说话时嘴会动；眼睛在夜里发光
-    this.nose.scale.set(1 + voice * 0.5, 1 + voice * 0.9, 1 + voice * 0.6);
+    this.beak.scale.set(1 + voice * 0.5, 1 + voice * 0.9, 1 + voice * 0.6);
     this.eyeMat.emissiveIntensity = night * 0.7;
 
     // 头立即转向，身体滞后跟上

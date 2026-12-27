@@ -25,26 +25,9 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 ## 加一个关卡
 
-以 `fog-glass` 为样板。假设新关卡叫 `my-level`：
+步骤、现成的能力、设计数值和常见的坑都在 [关卡制作指南](level-guide.md)，做关卡只需要读那一份。下面两节讲通用机制的实现，要改它们时再看。
 
-1. **场地** `shared/levels/my-level/layout.ts`：导出一个 `LevelLayout`（字段见 `shared/levels/level.ts`），包括实体、墙、转门、解谜房、隔音房间和物品。没有的填空数组。
-2. **规则** 放在同一目录：两端都要用的计算和可调参数。能脱离房间单独测试最好。
-3. **消息** `shared/levels/my-level/messages.ts`，并入 `shared/protocol.ts` 的 `LevelClientMsg` / `LevelServerMsg`。`t` 不能与已有的重名。递增 `PROTOCOL_VERSION`。
-4. **服务器** `server/levels/my-level.ts`：实现 `LevelRun`。需要对准后按左键的机关写在 `use`，按住生效的（如写字）写在 `step`。
-5. **画面** `client/src/levels/my-level/view.ts`：实现 `LevelView`。能互动的地方都要在 `canUse` 里返回 `true` 来点亮准星，判断函数放在 `shared/`，和服务器共用。墙和台子等 `Solid` 会自动画出来，这里只画特殊的部分。能互动的东西同时做好音效，见[加一种音效](#加一种音效)。
-6. **登记** 在三个 `levels/index.ts` 的末尾各加一项：`shared/`、`server/`、`client/src/`。
-7. **测试** `test/my-level.test.ts` 测规则和完整流程；`test/browser-my-level.ts` 测画面，并加进 `package.json` 的 `test:browser`。
-8. **文档** `docs/levels/my-level.md`，并在 `AGENTS.md` 里列出。
-
-### 关卡场地
-
-所有关卡放在一个专门的环境「关卡」里：一块平地，没有树、石、草和起伏，从西往东排成一排，正门都朝北、对齐在一条线上。先专注做关卡，以后再考虑融入自然环境。
-
-- 在 `shared/levels/sites.ts` 的 `WIDTHS` 末尾写上新关卡的占地宽度，位置自动算出。
-- `layout.ts` 开头取 `levelSite('my-level')` 作为原点（正门那面墙的中点，关卡向 +Z 伸展），**所有坐标都从它算起**，不要写死世界坐标，也不要用 `x > 0` 这样的判断分左右。以后把某一关搬到别处，只改它的原点。
-- `test/environments.test.ts` 会检查每一关有没有超出自己的占地。
-- 转门只能沿 Z 方向通过，前后各留出 1.5 米空地，人会被送到那里；`walls` 里的墙不能旋转。
-- 模拟玩家只在小岛的广场北侧、西侧和桥上活动，不会到关卡场地来。
+关卡都放在专门的环境「关卡」里：一块平地，没有树石草和起伏，从西往东排成一排，正门朝北对齐，位置由 `shared/levels/sites.ts` 算出，`test/environments.test.ts` 检查有没有超出占地。先专注做关卡，以后再考虑融入自然环境。
 
 ## 解谜房
 

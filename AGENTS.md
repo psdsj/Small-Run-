@@ -4,7 +4,9 @@
 TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 
 本文件写给改代码的人和 AI：玩法与美术的方向、不能破坏的规则、代码在哪。
-怎么启动和操作见 [README.md](README.md)；开发命令、与原版的对应关系、联机原理见 [docs/development.md](docs/development.md)；怎么加关卡、物品、机制、环境见 [docs/architecture.md](docs/architecture.md)。
+怎么启动和操作见 [README.md](README.md)；开发命令、与原版的对应关系、联机原理见 [docs/development.md](docs/development.md)；怎么加物品、机制、环境见 [docs/architecture.md](docs/architecture.md)。
+
+**做关卡先读 [docs/level-guide.md](docs/level-guide.md)**：里面有该读哪些文件、现成的能力、设计数值和常见的坑。按它的清单打开文件，不要通读代码。
 
 ## 核心玩法
 
@@ -104,4 +106,4 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 其他：
 
 - 设计和约束文档只放在 `dev` 分支。发布到 `main` 用 `node scripts/release.mjs`，不要手动合并。
-- README 只写游戏简介、启动和操作，这些变了才更新，其余写进 `docs/`；关卡规则更新 `docs/levels/`；目录或接口变了更新本文件和 `docs/architecture.md`。
+- README 只写游戏简介、启动和操作，这些变了才更新，其余写进 `docs/`；关卡规则更新 `docs/levels/`；目录或接口变了更新本文件和 `docs/architecture.md`；关卡能用的机制、道具、数值变了更新 `docs/level-guide.md`。

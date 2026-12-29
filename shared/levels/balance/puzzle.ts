@@ -3,7 +3,7 @@ import { aimOff, BUTTON_SLACK } from '../../player/interact.ts';
 import { type Body, DT, RADIUS } from '../../player/sim.ts';
 import { probe } from '../../world/solid.ts';
 import { type BalanceConfig, defaultConfig } from './config.ts';
-import { BALL_R, board, BUTTON, CELL, HOLE_R, MAZES } from './layout.ts';
+import { BALL_R, board, BUTTON, CELL, HOLE_R, MAZES, rails } from './layout.ts';
 
 const GRAVITY = 9.81 * 5 / 7; // 实心球滚下斜面的加速度是滑下来的 5/7
 const DEG = Math.PI / 180;
@@ -13,11 +13,10 @@ const CATCH = 0.75;           // 球心离洞心不到洞半径的几成才掉�
 export const aimAt = (me: { x: number; y: number; z: number; h: number; held: number }, yaw: number, pitch: number) => !me.held && aimOff(me, yaw, pitch, BUTTON) < BUTTON_SLACK;
 
 type Stander = Body & { grounded: boolean };
-/** 是否亲自踩在迷宫上。跳起来的那一会儿不算 */
+/** 是否亲自踩在迷宫或它的护栏上。跳起来的那一会儿不算 */
 export function onBoard(s: Stander) {
   if (!s.grounded || s.ride || s.held) return false;
-  const c = probe(board, s.x, s.z);
-  return c.dist < RADIUS && Math.abs(s.y - c.top) < 0.1;
+  return [board, ...rails].some((o) => { const c = probe(o, s.x, s.z); return c.dist < RADIUS && Math.abs(s.y - c.top) < 0.1; });
 }
 
 /** 所有人压出的力矩：每人按离中心多远算，贴着护栏正好是 1。踩在头上的、被抱着的，重量算在最下面那个人脚下 */

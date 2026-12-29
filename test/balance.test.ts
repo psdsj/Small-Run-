@@ -4,7 +4,7 @@ import type { WebSocket } from 'ws';
 import type { BalanceRun } from '../server/levels/balance.ts';
 import { Room } from '../server/room.ts';
 import { defaultConfig, setParam, TILT_LIMIT } from '../shared/levels/balance/config.ts';
-import { BALL_R, board, BOTTOM, BUTTON, cell, CELL, DECK, type Maze, MAZES, SITE, sizeFor, TOP } from '../shared/levels/balance/layout.ts';
+import { BALL_R, board, BOTTOM, BUTTON, cell, CELL, DECK, type Maze, MAZES, RAIL, SITE, sizeFor, TOP } from '../shared/levels/balance/layout.ts';
 import { aimAt, BalancePuzzle } from '../shared/levels/balance/puzzle.ts';
 import type { Party } from '../shared/levels/level.ts';
 import { levelWidth } from '../shared/levels/sites.ts';
@@ -96,6 +96,17 @@ test('重量：站中间不动，越靠边越斜，人越多越斜，不超过�
   assert.equal(g.state(1).ride, s.id); assert.ok(Math.abs(deg().x - Math.min(maxTilt, tiltPerPerson * 2)) < 0.1, '踩在头上的人没算');
   for (let i = 0; i < 4; i++) g.on(i, EDGE.x, EDGE.z - i * 0.7);
   g.run(5); assert.ok(Math.abs(Math.hypot(deg().x, deg().z) - maxTilt) < 0.05);
+});
+
+test('踩在护栏上也算重量，和站在边缘一样', () => {
+  const { tiltPerPerson } = defaultConfig();
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1]]) {
+    const g = setup(1), s = g.state(0), x = CENTER.x + dx * (HX - RAIL.half), z = CENTER.z + dz * (HZ - RAIL.half);
+    g.put(0, x, z, TOP + RAIL.height + 0.05); g.run(4);
+    assert.ok(g.foot(0) > RAIL.height - 0.1 && s.grounded, `没站在护栏上：${g.foot(0)}`);
+    const { x: tx, z: tz } = g.puzzle.tilt;
+    assert.ok(Math.abs(tx - dx * tiltPerPerson) < 0.1 && Math.abs(tz - dz * tiltPerPerson) < 0.1, `${tx} ${tz}`);
+  }
 });
 
 test('迷宫上没有人时恢复水平', () => {

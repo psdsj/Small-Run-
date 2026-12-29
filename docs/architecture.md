@@ -115,7 +115,11 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 - 通用的（抓起道具、推拉门开关、放下木头、颜料笔蘸色和上色）：波形在 `client/src/world/sounds.ts`，用里面的 `knock` 拼出敲击声。抓起的声音由 `props.ts` 在物品换到别人手里时播放，门的声音由 `puzzle-room.ts` 播放；门在墙上，门里门外都听得到。
 - 只有一关用的：写在该关的画面里，通过 `LevelContext.sound` 播放。
-- 新音效要加进调参面板（F2）的音效预览一页（`client/src/sound-preview.ts`）：通用的加进 `sounds.ts` 的 `previews`，关卡的加进该关 `LevelView` 的 `sounds`。名字用 `DEV_TOOLS` 包起来，并挑一个加进 `test/flags.test.ts` 的清单。
+- 新音效要加进调参面板（F2）的音效预览一页（`client/src/sound-preview.ts`）：通用的加进 `sounds.ts` 的 `previews`（脚步在 `steps.ts` 的 `stepPreviews`），关卡的加进该关 `LevelView` 的 `sounds`。名字用 `DEV_TOOLS` 包起来，并挑一个加进 `test/flags.test.ts` 的清单。
+- 脚步声在 `client/src/world/steps.ts`，每种地面一种波形，各备几份轮换。什么时候落脚由 `Avatar` 从走路动作的相位得出（`stepped`、`landed`；游泳划水是 `stroked`），所以声音和脚对得上，也不用联网同步；起跳和停步也各算一步。踩的是什么由 `client/src/env/surface.ts` 的 `surfaceAt` 判断：人造的 `Solid` 和关卡场地一律是沉闷的石板声，自然地面按 `ground.ts` 画地表的同一套条件分成草地、林间、碎石、沙滩、岩石和蹚水。改了 `ground.ts` 里小路、水边、坡度的分界，要同步改 `surface.ts`；要让某个 `Solid` 踩上去不是石板声，给它写上 `ground`。加一种地面，在 `solid.ts` 的 `Ground`、`steps.ts` 的 `STEPS` 和 `LOUD`、`sound-params.ts`、试听路面 `test-paths.ts`（`shared/` 和 `client/` 各一个）各加一项。
+- 脚步的音色是照原版量出来的：把原版对应的声音按三分之一倍频程的频谱、低频和高频各自的起落快慢量一遍，再调合成的参数去贴近（各种地面对应原版的哪一种，写在 `steps.ts` 的注释里）。只参考这些特征，不使用它的录音。噪声做的那一层质感比原版压得低，不然听起来像杂音。水声是例外，照一段蹚水录音的特征做：又短又脆的一声“啪”（`slap`）加一颗颗散开的水花（`spray`）；不要用音高会滑动的声音，一加就像冒泡，也不要用连成一片的噪声。
+- 没有持续的环境声。风声、树叶和草的沙沙声做过一版，都是循环的噪声，听起来是一片杂音，已经去掉；要再做，不能只靠滤过的噪声。
+- 音效都有一个可调的音量（第三关的小球滚动和撞墙例外，`once(null, …)`，只受“全部音效”影响）：在 `shared/world/sound-params.ts` 加一项，生成波形时用 `once('名字', …)` 标上（不经过 `once` 的用 `volumes.ts` 的 `tag`），播放时自动乘上。面板里拖完会自动试听，靠的是音效预览的清单，所以两边都要加。
 - 能从已有状态的变化听出来的，直接在客户端判断；听不出来的（例如换牌时槽一直是满的），由服务器发一条只用来播放声音的消息。
 
 ## 加一个环境
@@ -156,11 +160,12 @@ git push origin main
 | 第一关参数 | `shared/levels/fog-glass/config.ts` |
 | 第三关参数 | `shared/levels/balance/config.ts` |
 | 光强 | `shared/world/light-params.ts` |
+| 音效音量 | `shared/world/sound-params.ts`，都是倍数，1 为代码里写的响度 |
 
 - 保存的值写进 `server/tuning.json`，只记与代码默认值不同的，盖过代码里的。**改代码里的默认值却不起作用时，先看这个文件里是不是也有这一项**；想回到代码里的值，删掉那一项。
 - 这个文件要提交，会随发布进入 `main`：`main` 不能保存，但照样使用里面的值。
 - 不直接改写 `config.ts`，因为 `npm run dev` 会随之重启，把正在玩的人都断开。
-- 保存只影响之后新建的房间；已经开着的别的房间不变。光强由服务器在进房时下发。
+- 保存只影响之后新建的房间；已经开着的别的房间不变。光强和音效音量由服务器在进房时下发。
 - 测试里的 `new Room()` 默认把参数存在内存里，不读也不写这个文件。
 
 **加一个参数面板**：参数表用 `shared/tuning.ts` 的 `param` 写，在 `shared/panels.ts` 的 `PANELS` 登记；界面用 `client/src/tuning-panel.ts` 的 `Panel`，自带恢复默认、保存当前配置、复制当前值；关卡在服务器用 `LevelHost.tuned('面板名')` 取初始值。

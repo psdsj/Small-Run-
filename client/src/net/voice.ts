@@ -1,6 +1,7 @@
 // 近距离语音。声音经 WebRTC 在玩家之间直接传输，游戏服务器只转交协商消息；
 // 距离衰减、变闷、左右声道和对讲机音效都在听的一方计算。
 import { roomAt, sightBlocked } from '../../../shared/world/map.ts';
+import { keyOf, usualLoudness, volumeOf } from '../world/volumes.ts';
 
 export type MicState = 'on' | 'muted' | 'denied' | 'insecure' | 'pending';
 type Signal = { nonce: number; sdp?: RTCSessionDescriptionInit; ice?: RTCIceCandidateInit | null };
@@ -260,10 +261,13 @@ export class Voice {
   }
 
   /** 不管位置和隔音，直接在正前方播放，响度按离 distance 米算。只给 DEV_TOOLS 的音效预览用 */
-  preview(samples: Float32Array<ArrayBuffer>, distance: number) { this.emit(samples, 0.6 * attenuation(distance), 0); }
+  preview(samples: Float32Array<ArrayBuffer>, distance: number) { this.emit(samples, usualLoudness(samples) * attenuation(distance), 0); }
+  /** 同上，对讲机的提示音，按自己说话时听到的响度 */
+  previewClick() { this.click(1250, 0.6); }
 
   private emit(samples: Float32Array<ArrayBuffer>, loud: number, side: number) {
     const { ctx } = this;
+    loud *= volumeOf(keyOf(samples));
     if (!ctx || ctx.state !== 'running' || loud < 0.005) return;
     const source = ctx.createBufferSource(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
     source.buffer = ctx.createBuffer(1, samples.length, SOUND_RATE); source.buffer.copyToChannel(samples, 0);
@@ -273,6 +277,7 @@ export class Voice {
 
   /** 对讲机开始/结束发话时的提示音 */
   private click(frequency: number, volume: number) {
+    volume *= volumeOf('radio');
     if (!this.ctx || volume < 0.02) return;
     const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = 'square'; o.frequency.value = frequency;

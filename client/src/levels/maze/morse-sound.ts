@@ -5,7 +5,7 @@ import { once } from '../../world/sounds.ts';
 
 const PITCH = 620, EDGE = 0.006; // 起落各留几毫秒渐变，免得"啪"一声
 
-const codes = CODES.map((_, code) => once(() => {
+const codes = CODES.map((_, code) => once('morse', () => {
   const out = new Float32Array(Math.ceil((codeSeconds(code) + 0.05) * SOUND_RATE));
   for (const [from, to] of beats(code)) {
     for (let i = Math.round(from * SOUND_RATE); i < to * SOUND_RATE; i++) {

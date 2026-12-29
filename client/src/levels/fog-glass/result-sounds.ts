@@ -31,17 +31,17 @@ function make(seconds: number, write: (out: Samples) => void) {
 }
 
 /** 等结果：第 face 个表情弹出来时的一声，音从低处滑上去，和表情弹出的动作一致；越往后越高，吊着胃口 */
-const waits = Array.from({ length: FACES }, (_, face) => once(() => make(0.16, (out) => note(out, 0, semitones([0, 2, 4, 7][face % 4] + 12 * Math.floor(face / 4)) * 0.7, 0.16, 1, 1 / 0.7))));
+const waits = Array.from({ length: FACES }, (_, face) => once('wait', () => make(0.16, (out) => note(out, 0, semitones([0, 2, 4, 7][face % 4] + 12 * Math.floor(face / 4)) * 0.7, 0.16, 1, 1 / 0.7))));
 export const waitSound = (face: number) => waits[Math.max(0, Math.min(FACES - 1, face))]();
 
 /** 答对：和答错是一对，同样的两声，只是往上滑。第二声更高、拖得更长，滑到高音 do 上 */
-export const rightSound = once(() => make(0.95, (out) => {
+export const rightSound = once('right', () => make(0.95, (out) => {
   note(out, 0, semitones(-1.25), 0.26, 0.9, 2 ** (1.25 / 12));
   note(out, 0.3, semitones(7), 0.65, 1, 2 ** (5 / 12));
 }));
 
 /** 答错：两声往下滑的音，第二声更低、拖得更长 */
-export const wrongSound = once(() => make(0.95, (out) => {
+export const wrongSound = once('wrong', () => make(0.95, (out) => {
   note(out, 0, semitones(-5), 0.26, 0.9, 0.93);
   note(out, 0.3, semitones(-11), 0.65, 1, 0.72);
 }));

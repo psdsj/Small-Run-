@@ -2,11 +2,13 @@
 import { DEV_TOOLS } from '../../../shared/flags.ts';
 import { SLIDE_SECONDS } from '../../../shared/levels/level.ts';
 import type { SoundList } from '../sound-preview.ts';
+import type { SoundKey } from '../../../shared/world/sound-params.ts';
 import { SOUND_RATE } from '../net/voice.ts';
+import { tag } from './volumes.ts';
 
-type Samples = Float32Array<ArrayBuffer>;
+export type Samples = Float32Array<ArrayBuffer>;
 /** 一个共振：频率（Hz）、响度、每秒衰减多少 */
-type Mode = [frequency: number, loud: number, decay: number];
+export type Mode = [frequency: number, loud: number, decay: number];
 
 export const TAU = Math.PI * 2;
 export const blank = (seconds: number): Samples => new Float32Array(Math.round(seconds * SOUND_RATE));
@@ -33,24 +35,24 @@ export function finish(out: Samples) {
   return out;
 }
 
-/** 只生成一次 */
-export function once(make: () => Samples) {
+/** 只生成一次。key：归哪个音量管，见 shared/world/sound-params.ts */
+export function once(key: SoundKey | null, make: () => Samples) {
   let made: Samples | null = null;
-  return () => (made ??= make());
+  return () => (made ??= key ? tag(make(), key) : make());
 }
 
 // 实木的敲击声：只有几百赫兹以下的共振，噪声也压得很暗；一有高频就像在敲塑料或薄板
 const DULL = 0.1;
 
 /** 抓起道具：手掌拍在实木上似的一声短促的"笃" */
-export const grabSound = once(() => {
+export const grabSound = once('grab', () => {
   const out = blank(0.12);
   knock(out, 0, [[185, 1, 48], [410, 0.4, 75]], 0.3, 1, DULL);
   return finish(out);
 });
 
 /** 放下木头的东西：比抓起更低更沉的一声，紧跟着轻轻落稳的第二下 */
-export const woodSound = once(() => {
+export const woodSound = once('wood', () => {
   const out = blank(0.3), wood: Mode[] = [[125, 1, 30], [270, 0.55, 45], [520, 0.15, 80]];
   knock(out, 0, wood, 0.35, 1, DULL);
   knock(out, 0.06, wood, 0.2, 0.3, DULL);
@@ -58,14 +60,14 @@ export const woodSound = once(() => {
 });
 
 /** 按下按钮：塑料按帽到底的一声"咔" */
-export const pressSound = once(() => {
+export const pressSound = once('press', () => {
   const out = blank(0.1);
   knock(out, 0, [[210, 1, 50], [620, 0.5, 90]], 0.5, 1, 0.3);
   return finish(out);
 });
 
 /** 笔头蘸进颜料：湿漉漉的一声"咕"，音高往上翘，拔出来时再轻轻"啵"一下 */
-export const dipSound = once(() => {
+export const dipSound = once('dip', () => {
   const out = blank(0.3);
   const bubble = (at: number, from: number, to: number, seconds: number, gain: number) => {
     let turn = 0;
@@ -80,7 +82,7 @@ export const dipSound = once(() => {
 });
 
 /** 在身上刷一笔：刷毛沾着颜料来回两下的"唰唰" */
-export const paintSound = once(() => {
+export const paintSound = once('paint', () => {
   const out = blank(0.36);
   let low = 0, lower = 0;
   for (let i = 0; i < out.length; i++) {
@@ -93,14 +95,14 @@ export const paintSound = once(() => {
 });
 
 /** 手掌抓住铆钉：金属的一声"锵"，余音很短 */
-export const clangSound = once(() => {
+export const clangSound = once('clang', () => {
   const out = blank(0.35);
   knock(out, 0, [[540, 1, 16], [1310, 0.6, 22], [2170, 0.3, 34]], 0.4, 1, 0.5);
   return finish(out);
 });
 
 /** 关卡大厅的传送：一阵风由低到高卷过去，末尾两声轻轻的铃 */
-export const warpSound = once(() => {
+export const warpSound = once('warp', () => {
   const out = blank(0.9), n = Math.round(0.6 * SOUND_RATE);
   let low = 0, lower = 0;
   for (let i = 0; i < n; i++) {
@@ -131,7 +133,7 @@ function slide(shut: boolean) {
   }
   return finish(out);
 }
-const shutSound = once(() => slide(true)), openSound = once(() => slide(false));
+const shutSound = once('door', () => slide(true)), openSound = once('door', () => slide(false));
 export const doorSound = (shut: boolean) => (shut ? shutSound() : openSound());
 
 /** 给音效预览面板列出来 */

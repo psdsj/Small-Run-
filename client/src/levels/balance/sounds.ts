@@ -3,28 +3,28 @@ import { SOUND_RATE } from '../../net/voice.ts';
 import { blank, finish, knock, once, TAU } from '../../world/sounds.ts';
 
 /** 滚过一小段木板：几下疏密不一的闷响，连着播放就是咕噜噜的滚动声 */
-export const rollSound = once(() => {
+export const rollSound = once(null, () => {
   const out = blank(0.28);
   for (const [at, gain] of [[0, 0.8], [0.045, 0.5], [0.1, 1], [0.15, 0.55], [0.205, 0.7]]) knock(out, at, [[150, 1, 55], [330, 0.35, 80]], 0.15, gain, 0.08);
   return finish(out);
 });
 
 /** 小球撞在木墙上 */
-export const hitSound = once(() => {
+export const hitSound = once(null, () => {
   const out = blank(0.16);
   knock(out, 0, [[260, 1, 42], [560, 0.5, 65], [980, 0.15, 95]], 0.3, 1, 0.15);
   return finish(out);
 });
 
 /** 小球落进洞里：一声闷响，再弹两下 */
-export const dropSound = once(() => {
+export const dropSound = once('drop', () => {
   const out = blank(0.7);
   for (const [at, gain] of [[0.08, 1], [0.27, 0.45], [0.38, 0.2]]) knock(out, at, [[105, 1, 20], [235, 0.6, 32], [470, 0.2, 55]], 0.25, gain, 0.1);
   return finish(out);
 });
 
 /** 迷宫开始转动：木头受力，低低地"吱——呀"一声 */
-export const creakSound = once(() => {
+export const creakSound = once('creak', () => {
   const out = blank(0.8);
   let turn = 0;
   for (let i = 0; i < out.length; i++) {

@@ -153,6 +153,10 @@ export class Avatar {
   private vx = 0; private vy = 0; private vz = 0; private bodyYaw: number | null = null;
   private time = Math.random() * 60; private beat = Math.random(); private phase = 0; private calm = 0;
   private airTop = -Infinity; private daze = Infinity;
+  /** 这一帧有一只脚落地（走、跑）、整个人落地（跳、摔）：0 = 没有，否则是有多重，0–1。脚步声靠它和动作对上 */
+  stepped = 0; landed = 0; stroked = 0;
+  private strokeAt = 0; // 下一次划水的时刻
+  private pacing = false; // 正走着，停下来时要补一步
   /** 各状态的过渡进度 0–1 */
   private mix = { air: 0, sit: 0, swim: 0, held: 0, danger: 0, dangle: 0, leg: 0, back: 0, steady: 0, daze: 0, kick: 0 };
 
@@ -256,9 +260,13 @@ export class Avatar {
     this.time += dt;
     const swim = isSwimming(v), sit = isSitting(v), air = !v.grounded && !v.held && !swim;
 
+    // 起跳蹬地的那一下：按着跳跃键离地才算，走下台阶不算
+    const jumped = air && this.airTop === -Infinity && !v.hanging && (v.buttons & Btn.Jump) !== 0;
     // 摔落：与模拟用同一条规则，从落地那一刻算起
     if (air) this.airTop = Math.max(this.airTop, v.y);
     const fallen = this.airTop - v.y;
+    // 落差太小的不算：下坡时会有一两帧离地
+    this.landed = !air && !v.held && fallen > 0.25 ? Math.min(1, 0.35 + fallen * 0.2) : 0;
     if (!air) {
       if (fallen > DAZE_FALL - 0.1 && v.y > WATER - 0.3 && !v.held) this.daze = 0;
       this.airTop = -Infinity;
@@ -304,7 +312,19 @@ export class Avatar {
     const gait = { speed, fx: speed > 1e-3 ? right / speed : 0, fz: speed > 1e-3 ? ahead / speed : 1, crouch: low };
     const arms = [0, 1].map((i) => v.holding !== 0 || (v.buttons & (i ? Btn.RaiseR | Btn.Drop : Btn.RaiseL | Btn.Use)) !== 0);
     this.beat = (this.beat + dt / mixed(P.IDLE, P.CROUCH_IDLE, low)) % 1;
+    const before = this.phase;
     this.phase = speed > 0.05 ? (this.phase + dt / P.period(gait)) % 1 : 0;
+    // 两只脚分别在相位 0 和 0.5 着地（见 poses.ts 的 walk）；跑得越快踩得越重，蹲着走放轻
+    const afoot = v.grounded && !swim && !sit && !v.held && speed > 0.4 && (this.phase < before || (before < 0.5 && this.phase >= 0.5));
+    this.stepped = afoot ? Math.min(1, 0.3 + speed * 0.2) * (1 - 0.5 * low) : 0;
+    // [原版] 除了走和跑，起跳和停步也各有一声：停下时后脚跟上来踩稳
+    // 一游动就划第一下，之后每 1.66 秒一下，正好是游泳动作里手臂划三圈、身体摆一个来回；停在水里踩水不出声
+    this.stroked = 0;
+    if (swim && !v.held && speed > 0.4 && this.time >= this.strokeAt) { this.stroked = Math.min(1, 0.5 + speed * 0.2); this.strokeAt = this.time + 1.66; }
+    const afield = v.grounded && !swim && !sit && !v.held;
+    if (afield && speed > 1.2) this.pacing = true;
+    else if (this.pacing && (!afield || speed < 0.5)) { this.pacing = false; if (afield && !this.stepped) this.stepped = 0.45 * (1 - 0.5 * low); }
+    if (jumped && !v.held) this.stepped = 0.8;
     let pose = P.blend(P.idle(this.beat, this.calm, mix.steady), P.crouchIdle(this.beat, mix.steady), low);
     if (speed > 0.05) pose = P.blend(pose, P.walk(gait, this.phase, !arms[0] && !arms[1], mix.steady), Math.min(1, speed / 0.6));
     if (mix.leg) pose = P.blend(pose, P.kickWindup(this.time), mix.leg);

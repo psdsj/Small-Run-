@@ -4,6 +4,9 @@
 /** 水平方向的位置和半尺寸 */
 export interface Shape { x: number; z: number; hx: number; hz: number }
 
+/** 地面的种类，决定脚步声。floor：人造的地面和建筑；rock：天然的岩石和岩壁；water：蹚水 */
+export type Ground = 'grass' | 'forest' | 'gravel' | 'sand' | 'rock' | 'floor' | 'water';
+
 export interface Solid {
   kind: 'box' | 'cyl' | 'ramp';
   x: number; z: number;
@@ -13,6 +16,7 @@ export interface Solid {
   color: string;
   tree?: 'fir' | 'leafy';      // 碰撞只有树干，树冠由 client/src/env/plants.ts 画
   rock?: true;                 // 仅影响渲染：画成天然岩石
+  ground?: Ground;             // 踩在上面算哪种地面；省略则岩石为 rock，其余为 floor
   glass?: boolean;             // 由 关卡自己画
   /** 护栏：不能像台阶那样直接迈上去，要跳得比它高才过得去，否则跳起来时身体会从它的上半截穿过 */
   rail?: true;

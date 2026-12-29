@@ -6,6 +6,7 @@ import { SYMBOLS } from '../../../../shared/levels/fog-glass/symbols.ts';
 import { DEV_TOOLS } from '../../../../shared/flags.ts';
 import { SOUND_RATE } from '../../net/voice.ts';
 import type { SoundList } from '../../sound-preview.ts';
+import { tag } from '../../world/volumes.ts';
 import type { LevelContext } from '../level.ts';
 import { symbolStrip } from './symbol-art.ts';
 
@@ -44,7 +45,7 @@ interface Reel {
 export class ScreenReels {
   private sound: LevelContext['sound'];
   private reels: Reel[];
-  private rustles = Array.from({ length: 6 }, () => pageSound(0.1, 0.9)); private settle = pageSound(0.24, 1.6);
+  private rustles = Array.from({ length: 6 }, () => tag(pageSound(0.1, 0.9), 'reel', 0.4)); private settle = tag(pageSound(0.24, 1.6), 'reel');
   private question: number[] | null = null;
   private stopping = 0; // 收到题目多久了
   private quiet = 0;    // 离下一声还有多久

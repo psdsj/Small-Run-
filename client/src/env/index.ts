@@ -4,8 +4,10 @@ import { PALETTE } from '../../../shared/world/solid.ts';
 import { type Environment, GROUND, type WildId } from '../../../shared/world/terrain.ts';
 import { createGround } from './ground.ts';
 import { createGrass } from './grass.ts';
+import { DEV_TOOLS } from '../../../shared/flags.ts';
 import { createRocks } from './rocks.ts';
 import { Shade } from './shade.ts';
+import { createTestPaths } from './test-paths.ts';
 import { createForest } from './trees.ts';
 import { createWater } from './water.ts';
 
@@ -52,6 +54,7 @@ class Scenery implements Backdrop {
     this.water = createWater(e, ground, FOG[e.id], () => [this.grass.group]);
     this.group.position.x = e.x;
     this.group.add(ground.group, this.forest.group, createRocks(e), this.grass.group, this.water.mesh);
+    if (DEV_TOOLS && e.id === 'island') this.group.add(createTestPaths());
   }
 
   follow(camera: THREE.Camera, sun: THREE.Vector3) {

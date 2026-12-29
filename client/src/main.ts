@@ -28,6 +28,9 @@ import { Input } from './player/input.ts';
 import { createSettings } from './settings.ts';
 import { createSoundPanel } from './sound-preview.ts';
 import { paintSound, previews } from './world/sounds.ts';
+import { hearSteps, stepPreviews } from './world/steps.ts';
+import { createVolumePanel } from './world/volume-tuning.ts';
+import { setUsualVolumes } from './world/volumes.ts';
 import { Net } from './net/net.ts';
 import { announcePage } from './net/presence.ts';
 import { Session, type View } from './net/session.ts';
@@ -94,7 +97,8 @@ useDoors(doors.state);
 const lifts = new Hatches(scene, doors.state, sound), rivetViews = new Rivets(scene, sound);
 const lens = new Lens(camera, $('hud'));
 const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null, gm: dev?.gm ?? null, balance: dev?.balance ?? null });
-if (DEV_TOOLS) createSoundPanel(dev!.sounds, { 通用: previews, ...Object.fromEntries(levels.flatMap((l) => (l.sounds ? [[l.sounds.title, l.sounds.list]] : []))) }, (samples, distance) => voice.preview(samples, distance));
+if (DEV_TOOLS) createSoundPanel(dev!.sounds, { 通用: previews, 脚步: stepPreviews, ...Object.fromEntries(levels.flatMap((l) => (l.sounds ? [[l.sounds.title, l.sounds.list]] : []))) }, (samples, distance) => voice.preview(samples, distance));
+const volumePanel = DEV_TOOLS ? createVolumePanel(dev!.volumes, [previews, stepPreviews, ...levels.flatMap((l) => (l.sounds ? [l.sounds.list] : []))], (samples) => voice.preview(samples, 1), () => voice.previewClick()) : null;
 let tunable = false, entering = false; // entering：刚连上，还没收到门的状态
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
@@ -269,7 +273,7 @@ function onMessage(msg: ServerMsg) {
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
   else if (msg.t === 'doors') { doors.receive(msg.shut, !entering); }
   else if (msg.t === 'hatches') { lifts.receive(msg.open, !entering); entering = false; }
-  else if (msg.t === 'defaults') { setUsualLights(msg.values.lights); if (DEV_TOOLS) setUsual(msg.values); }
+  else if (msg.t === 'defaults') { setUsualLights(msg.values.lights); setUsualVolumes(msg.values.sounds); if (DEV_TOOLS) { setUsual(msg.values); volumePanel!.refresh(); } }
   else if (msg.t === 'saved') { if (DEV_TOOLS) saved(msg.panel, msg.ok); }
   else if (msg.t === 'spin') turnstiles.spin(msg.door);
   else if (msg.t === 'warp') hall.press(msg.level);
@@ -382,6 +386,7 @@ function syncAvatars(views: Map<number, View>, dt: number, night: number) {
     a.avatar.update(view, dt, self && (!thirdPerson || lens.raised) ? camera : null, self && lens.raised,
       heldBy(view),
       self ? voice.myLevel : voice.level(id), night, under.get(id) ?? null, loaded.has(id));
+    hearSteps(sound, view, a.avatar.stepped, a.avatar.landed, a.avatar.stroked);
   }
 }
 

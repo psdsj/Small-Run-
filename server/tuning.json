@@ -1,0 +1,24 @@
+{
+  "sounds": {
+    "floor": 0.4,
+    "grass": 0.3,
+    "forest": 0.15,
+    "gravel": 0.2,
+    "sand": 0.2,
+    "rock": 0.3,
+    "water": 0.1,
+    "swim": 0.3,
+    "land": 1.3,
+    "grab": 1.3,
+    "wood": 1.3,
+    "press": 1.3,
+    "door": 0.55,
+    "dip": 0.4,
+    "paint": 0.2,
+    "clang": 0.9,
+    "radio": 1.55,
+    "reel": 0.45,
+    "morse": 0.15,
+    "creak": 0.5
+  }
+}

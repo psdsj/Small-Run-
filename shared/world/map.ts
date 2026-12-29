@@ -22,6 +22,11 @@ export const hatches: Hatch[] = levels.flatMap((l) => l.hatches ?? []);
 export const rivets: Rivet[] = levels.flatMap((l) => l.rivets ?? []);
 const hatchPanels = hatches.map((h) => solid('box', h.x, h.z, h.y - 0.5, h.top, h.hx, h.hz, ''));
 
+/** 全部会倾斜的板。线上用序号指代 */
+export const boards: Solid[] = levels.flatMap((l) => l.boards ?? []);
+/** size：正用着 Solid.sizes 里的第几种规格 */
+export interface Tilt { gx: number; gz: number; size: number }
+
 const darkZones = levels.flatMap((l) => l.dark ?? []);
 /** 是否在没有光源的区域里 */
 export const inDark = (x: number, y: number, z: number) => darkZones.some((d) => inZone(d, x, y, z));
@@ -31,12 +36,13 @@ export const inDark = (x: number, y: number, z: number) => darkZones.some((d) =>
 export const puzzleRooms: PuzzleRoom[] = levels.flatMap((l) => l.puzzleRooms);
 const panels = puzzleRooms.map((r) => r.doors.map((d) => solid('box', d.x, d.z, d.y - 0.5, d.top, d.hx, d.hz, '')));
 
-/** 一个游戏房间里哪些解谜房关着门。服务器上每个游戏房间各有一份。 */
+/** 一个游戏房间里哪些解谜房关着门，以及升降门、倾斜的板的状态。服务器上每个游戏房间各有一份。 */
 export class DoorState {
   private shut = new Set<number>();
   private raised = new Set<number>(); // 开着的升降门
   /** 此刻挡路的门：转门、关着的推拉门和升降门 */
   gates: Solid[] = [...gates, ...hatchPanels];
+  readonly tilts: Tilt[] = boards.map(() => ({ gx: 0, gz: 0, size: 0 }));
   isShut(i: number) { return this.shut.has(i); }
   get list() { return [...this.shut]; }
   set(i: number, shut: boolean) {
@@ -49,14 +55,29 @@ export class DoorState {
     if (open) this.raised.add(hatch); else this.raised.delete(hatch);
     this.refresh();
   }
+  /** 改变第 i 块板的倾斜和规格。只能对正在使用的那一份（见 useDoors）调用 */
+  setTilt(i: number, gx: number, gz: number, size: number) { this.tilts[i] = { gx, gz, size }; this.applyTilts(); }
+  /** 板在碰撞网格里只有一份，换到这个游戏房间时要把倾斜和规格写进去 */
+  applyTilts() {
+    boards.forEach((b, i) => {
+      const { gx, gz, size } = this.tilts[i], { fixed = [], around = [] } = b.tilt!;
+      for (const s of [b, ...fixed, ...around]) if (s.sizes) Object.assign(s, s.sizes[size]);
+      for (const s of [b, ...fixed]) {
+        const t = s.tilt!;
+        t.x = b.x; t.z = b.z;
+        const mid = gx * (s.x - t.x) + gz * (s.z - t.z), rise = Math.abs(gx) * s.hx + Math.abs(gz) * s.hz;
+        t.gx = gx; t.gz = gz; s.y0 = t.bottom + mid - rise; s.y1 = t.top + mid + rise;
+      }
+    });
+  }
   private refresh() { this.gates = [...gates, ...this.list.flatMap((n) => panels[n]), ...hatchPanels.filter((_, i) => !this.raised.has(i))]; }
 }
 let current = new DoorState();
 /**
- * 之后的碰撞、抓取和隔音查询都按这一份门的状态来算。
+ * 之后的碰撞、抓取和隔音查询都按这一份门和板的状态来算。
  * 服务器同时有多个游戏房间，处理每一个之前都要先调用；一个 tick 内不会切到别的房间，所以不用逐层传参。
  */
-export const useDoors = (doors: DoorState) => { current = doors; };
+export const useDoors = (doors: DoorState) => { current = doors; doors.applyTilts(); };
 export const shutGates = () => current.gates;
 
 const rooms = [...levels.flatMap((l) => l.rooms.map((zone) => ({ zone, door: -1 }))), ...puzzleRooms.flatMap((r, door) => r.rooms.map((zone) => ({ zone, door })))];
@@ -84,12 +105,13 @@ export function wallBetween(ax: number, ay: number, az: number, bx: number, by: 
 
 // 粗筛网格
 const BUCKET = 8, buckets = new Map<number, Solid[]>(), key = (i: number, j: number) => i * 1000 + j;
-for (const s of solids) {
-  const ex = Math.abs(s.cos) * s.hx + Math.abs(s.sin) * s.hz + 1, ez = Math.abs(s.sin) * s.hx + Math.abs(s.cos) * s.hz + 1;
-  for (let i = Math.floor((s.x - ex) / BUCKET); i <= Math.floor((s.x + ex) / BUCKET); i++)
-    for (let j = Math.floor((s.z - ez) / BUCKET); j <= Math.floor((s.z + ez) / BUCKET); j++) {
+// 有几种规格的，把每种规格占的格子都登记上
+for (const s of solids) for (const { x, z, hx, hz } of s.sizes ?? [s]) {
+  const ex = Math.abs(s.cos) * hx + Math.abs(s.sin) * hz + 1, ez = Math.abs(s.sin) * hx + Math.abs(s.cos) * hz + 1;
+  for (let i = Math.floor((x - ex) / BUCKET); i <= Math.floor((x + ex) / BUCKET); i++)
+    for (let j = Math.floor((z - ez) / BUCKET); j <= Math.floor((z + ez) / BUCKET); j++) {
       const k = key(i, j), b = buckets.get(k);
-      if (b) b.push(s); else buckets.set(k, [s]);
+      if (b) { if (!b.includes(s)) b.push(s); } else buckets.set(k, [s]);
     }
 }
 const EMPTY: Solid[] = [];

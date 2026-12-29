@@ -2,7 +2,7 @@
 // 加关卡只要在 WIDTHS 末尾写上它有多宽，位置自动算出。这个文件不能引用别的文件：terrain.ts 要用它。
 
 /** 各关占多宽（米，X 方向，含外墙和屋檐） */
-const WIDTHS = { 'fog-glass': 14, maze: 27 };
+const WIDTHS = { 'fog-glass': 14, maze: 27, balance: 37 };
 export type LevelId = keyof typeof WIDTHS;
 /** 相邻两关之间的空地 */
 const GAP = 12;

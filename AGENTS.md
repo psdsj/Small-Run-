@@ -62,6 +62,7 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 - **物品的顺序就是它的编号**。新物品加在末尾。
 - **消息格式不兼容时**，递增 `shared/protocol.ts` 的 `PROTOCOL_VERSION`。
 - **测试功能都用 `DEV_TOOLS` 包起来**（`shared/flags.ts`）。`dev` 分支为 `true`，`main` 为 `false`。客户端和服务器都要判断；界面在代码里创建，不写进 `index.html`。
+- **参数面板都能保存当前配置**。F2 里每一个调参数的页都要有“保存当前配置”，存完就是以后的默认值，不用再手抄回代码。用 `client/src/tuning-panel.ts` 的 `Panel` 做，并在 `shared/panels.ts` 登记参数表，就自带这个按钮。做法见 [docs/architecture.md](docs/architecture.md) 的“调参”。
 - **关卡的规则放在关卡自己的目录**，不要写进 `room.ts`、`sim.ts`、`main.ts`。
 - Node 直接运行 `.ts`：不能用 `enum`、构造函数参数属性等需要编译的语法，import 要带 `.ts` 后缀。
 - 注释和界面文字用中文。注释写原因和限制，不复述代码。
@@ -74,12 +75,13 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 | `shared/world/` | 地形、小岛设施、染色棚和颜料、树石分布、物品种类；`map.ts` 汇总成整个世界并提供碰撞查询 |
 | `shared/levels/` | 各关的场地、规则、参数、消息，每关一个目录；`sites.ts` 决定各关在关卡场地上的位置 |
 | `shared/protocol.ts` | 两端之间的消息 |
-| `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`；`levels/` 是各关的服务器规则 |
+| `shared/tuning.ts`、`shared/panels.ts` | 可调参数的写法；所有参数面板的登记处 |
+| `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`、保存的参数 `tuning.ts` 和 `tuning.json`；`levels/` 是各关的服务器规则 |
 | `client/src/` | 主循环与界面 `main.ts`，设置面板 `settings.ts`；`net/` 联机与语音，`player/` 人物与输入，`world/` 建筑、物品、光照，`env/` 自然景物，`levels/` 各关的画面 |
 | `scripts/` | Windows 启动器；`release.mjs` 把 `dev` 发布到 `main` |
 | `test/` | `*.test.ts` 不需要浏览器；`browser*.ts` 用真实 Chrome 联机并截图 |
 
-关卡都在专门的关卡场地上，不放进自然环境。已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)、[摸黑的迷宫](docs/levels/maze.md)。从小岛广场南边的关卡大厅传送过去。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
+关卡都在专门的关卡场地上，不放进自然环境。已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)、[摸黑的迷宫](docs/levels/maze.md)、[平衡板](docs/levels/balance.md)。从小岛广场南边的关卡大厅传送过去。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
 
 ## 改完之后
 

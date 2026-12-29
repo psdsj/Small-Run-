@@ -1,10 +1,12 @@
 // 客户端与服务器之间的消息定义。改动不兼容时递增 PROTOCOL_VERSION。
+import type { BalanceClientMsg, BalanceServerMsg } from './levels/balance/messages.ts';
 import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
 import type { MazeClientMsg, MazeServerMsg } from './levels/maze/messages.ts';
+import type { AllValues, PanelId } from './panels.ts';
 import type { Command, PlayerState } from './player/sim.ts';
 import type { Look } from './world/dyes.ts';
 
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 19;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -20,8 +22,8 @@ export type WirePlayer = [number, number, number, number, number, number, number
 export type WireProp = [number, number, number, number, number, number, number];
 
 /** 各关卡自己的消息，用 | 并入。所有消息的 t 不能重名。 */
-export type LevelClientMsg = FogGlassClientMsg | MazeClientMsg;
-export type LevelServerMsg = FogGlassServerMsg | MazeServerMsg;
+export type LevelClientMsg = FogGlassClientMsg | MazeClientMsg | BalanceClientMsg;
+export type LevelServerMsg = FogGlassServerMsg | MazeServerMsg | BalanceServerMsg;
 
 export type ClientMsg =
   | LevelClientMsg
@@ -30,6 +32,7 @@ export type ClientMsg =
   | { t: 'chat'; text: string }
   | { t: 'travel'; to: number }                                                // 前往某个环境，序号见 shared/world/terrain.ts
   | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家，仅 DEV_TOOLS 时有效
+  | { t: 'save-tuning'; panel: PanelId; values: Record<string, number> }        // 把一个参数面板的值存成默认值，仅 DEV_TOOLS 时有效
   | { t: 'rtc'; to: number; data: unknown }
   | { t: 'ping'; n: number };
 
@@ -40,7 +43,10 @@ export type ServerMsg =
   | { t: 'welcome'; id: number; room: string; token: string; ice: unknown[]; invite: string | null; tunable: boolean }
   | { t: 'error'; code: ErrorCode }
   | { t: 'roster'; players: RosterEntry[] }
-  | { t: 's'; time: number; ack: number; you: PlayerState; p: WirePlayer[]; b: WireProp[]; day: number }
+  /** tilt：各块倾斜的板的 gx、gz、size，依次排开，顺序同 map.ts 的 boards。放在快照里，才与 you 的高度是同一时刻的 */
+  | { t: 's'; time: number; ack: number; you: PlayerState; p: WirePlayer[]; b: WireProp[]; tilt: number[]; day: number }
+  | { t: 'defaults'; values: AllValues }                                        // 各参数面板的默认值，含保存过的。刚进来时和有人保存后发
+  | { t: 'saved'; panel: PanelId; ok: boolean }                                 // 回复 save-tuning
   | { t: 'chat'; id: number; text: string }
   | { t: 'spin'; door: number }                                                // 有人穿过了转门，door 是它在 turnstiles 里的序号
   | { t: 'warp'; level: number }                                                // 有人在关卡大厅按了第几关的按钮，只用来播放动画和声音

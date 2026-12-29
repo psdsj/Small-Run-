@@ -1,11 +1,9 @@
-// 第一关「起雾的玻璃」的全部可调参数。改 value 后重启即成为默认值；
-// dev 分支也可以在游戏里按 F2 打开调参面板实时调整（只影响当前房间，重启后恢复这里的值）。
+// 第一关「起雾的玻璃」的全部可调参数。第一个数是默认值；
+// dev 分支也可以在游戏里按 F2 打开调参面板实时调整，点“保存当前配置”后存进 server/tuning.json，盖过这里的默认值。
+import { defaultsOf, param, setIn } from '../../tuning.ts';
 
 /** 雾结在哪间房的玻璃面上：-1 = A（热水壶所在），1 = B。只有这一侧能写和擦。热水壶须在这一侧，冰块须在另一侧。 */
 export const FOG_SIDE = -1;
-
-interface Param { value: number; min: number; max: number; step: number; label: string }
-const param = (value: number, min: number, max: number, step: number, label: string): Param => ({ value, min, max, step, label });
 
 export const PARAMS = {
   fogSeconds: param(5, 0.5, 30, 0.5, '起雾时长（秒）：两件道具都就位后，多久整面凝满'),
@@ -21,13 +19,7 @@ export const PARAMS = {
 };
 export type GlassKey = keyof typeof PARAMS;
 export type GlassConfig = Record<GlassKey, number>;
-export const GLASS_KEYS = Object.keys(PARAMS) as GlassKey[];
-export const defaultConfig = () => Object.fromEntries(GLASS_KEYS.map((k) => [k, PARAMS[k].value])) as GlassConfig;
+export const defaultConfig = (): GlassConfig => defaultsOf(PARAMS);
 
 /** 改一个参数；名称或数值非法则返回 false。 */
-export function setParam(config: GlassConfig, key: unknown, value: unknown) {
-  if (typeof key !== 'string' || !Object.hasOwn(PARAMS, key) || !Number.isFinite(value)) return false;
-  const { min, max } = PARAMS[key as GlassKey];
-  config[key as GlassKey] = Math.max(min, Math.min(max, value as number));
-  return true;
-}
+export const setParam = (config: GlassConfig, key: unknown, value: unknown) => setIn(PARAMS, config, key, value);

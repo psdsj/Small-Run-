@@ -3,6 +3,11 @@ import type { PropSpawn } from '../world/props.ts';
 import type { Solid } from '../world/solid.ts';
 import type { LevelId } from './sites.ts';
 
+/** 开服时选的参与人数，决定各关的规格；4 表示 4 人及以上 */
+export type Party = 2 | 3 | 4;
+/** 省略则为 2 人；不认识的返回 null */
+export const parseParty = (v: string | undefined): Party | null => ([2, 3, 4] as const).find((n) => String(n) === (v || '2')) ?? null;
+
 /** 轴对齐的长方体区域 */
 export interface Zone { x: [number, number]; y: [number, number]; z: [number, number] }
 export const inZone = (r: Zone, x: number, y: number, z: number) =>
@@ -70,6 +75,8 @@ export interface LevelLayout {
   props: PropSpawn[];
   hatches?: Hatch[];
   rivets?: Rivet[];
+  /** 会倾斜的板：solids 里带 tilt 字段的那几个，由关卡的规则改变倾斜。人能站在上面跟着动；底下要围起来，不能让人进去 */
+  boards?: Solid[];
   /** 没有光源的区域：人在里面时，日光、天光都照不进来，只剩极弱的环境光（client/src/world/lighting.ts 的 darkAmbient） */
   dark?: Zone[];
 }

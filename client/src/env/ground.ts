@@ -27,7 +27,7 @@ function surveyed(e: Environment) {
     const path = step(1.9, 0.7, pathDistance(e, x, z) + (noise(x / 2.5, z / 2.5) - 0.5));
     // 人造物脚下不长草
     let open = 1;
-    for (const s of solidsNear(e.x + x, z)) if (!s.tree && s.y0 < h + 0.5) open = Math.min(open, step(0.35, 1, probe(s, e.x + x, z).dist));
+    for (const s of solidsNear(e.x + x, z)) if (!s.tree && !s.sizes && s.y0 < h + 0.5) open = Math.min(open, step(0.35, 1, probe(s, e.x + x, z).dist));
     const grass = (e.id === 'island' ? step(0.6, 0.95, h) : step(0.75, 1.5, h)) * step(0.85, 0.5, slope) * (1 - path) * open * (1 - 0.65 * wood[k]) * step(100, 60, h) * (0.55 + 0.6 * noise(x / 9, z / 9));
     data.set([path, grass, shade[k], wood[k]].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255)), k * 4);
   }

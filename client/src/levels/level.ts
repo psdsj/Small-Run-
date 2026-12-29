@@ -1,6 +1,7 @@
 // 主循环与关卡画面之间的接口。
 import type * as THREE from 'three';
 import type { PropKind } from '../../../shared/world/props.ts';
+import type { Tilt } from '../../../shared/world/map.ts';
 import type { View } from '../net/session.ts';
 import type { SoundList } from '../sound-preview.ts';
 import type { LevelClientMsg, LevelServerMsg } from '../../../shared/protocol.ts';
@@ -14,6 +15,8 @@ export interface LevelContext {
   tuning: HTMLElement | null;
   /** 调参面板里“第二关 GM”那一页；没有测试功能时为 null */
   gm: HTMLElement | null;
+  /** 调参面板里“第三关参数”那一页；没有测试功能时为 null */
+  balance: HTMLElement | null;
 }
 
 /** 每帧交给关卡的信息 */
@@ -26,6 +29,8 @@ export interface FrameInfo {
   isOpen(hatch: number): boolean;
   /** 它的门板此刻升起了多高（米） */
   lift(hatch: number): number;
+  /** 各块倾斜的板此刻的倾斜，顺序同 map.ts 的 boards。30Hz 更新，画的时候要自己抹平 */
+  tilts: readonly Tilt[];
 }
 
 export interface LevelView {

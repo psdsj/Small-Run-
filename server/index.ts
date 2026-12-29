@@ -6,14 +6,18 @@ import { createServer, type RequestListener } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { extname, join, normalize, sep } from 'node:path';
 import { type WebSocket, WebSocketServer } from 'ws';
+import { parseParty } from '../shared/levels/level.ts';
 import { type ClientMsg, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { TICK } from '../shared/player/sim.ts';
 import { shareAddresses } from './addresses.ts';
 import { loadCertificate } from './certificate.ts';
 import { cleanName, type Room, Rooms, send } from './room.ts';
+import { Tuning } from './tuning.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HTTPS_PORT = Number(process.env.HTTPS_PORT ?? PORT + 443);
+const PARTY = parseParty(process.env.PARTY);
+if (!PARTY) { console.error(`PARTY 应为 2、3 或 4（4 表示 4 人及以上），现在是 ${process.env.PARTY}`); process.exit(1); }
 const root = join(import.meta.dirname, '..');
 const dist = join(root, 'dist');
 const MIME: Record<string, string> = {
@@ -48,7 +52,7 @@ if (process.argv.includes('--dev')) {
   handler = vite.middlewares;
 }
 
-const rooms = new Rooms();
+const rooms = new Rooms(PARTY, new Tuning(join(import.meta.dirname, 'tuning.json')));
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 http.on('upgrade', (req, socket, head) => {
   const path = req.url?.split('?')[0];
@@ -122,7 +126,7 @@ http.on('error', (e: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 http.listen(PORT, () => {
-  console.log(`BigWalk Online  http://localhost:${PORT}`);
+  console.log(`BigWalk Online  http://localhost:${PORT}   关卡规格：${PARTY} 人${PARTY === 4 ? '及以上' : ''}`);
   for (const a of shareAddresses()) console.log(`  ${a.label}  https://${a.address}:${HTTPS_PORT}   （首次打开会提示证书不受信任，选择"高级 → 继续前往"）`);
   if (!process.send) return;
   // 由启动器启动：告诉它可以进入了，并持续报告在线玩家

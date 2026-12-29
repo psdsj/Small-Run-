@@ -8,6 +8,7 @@ import { get as httpsGet } from 'node:https';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { shareAddresses } from '../server/addresses.ts';
+import { parseParty } from '../shared/levels/level.ts';
 
 const APP = 'bigwalk-menu';
 const MENU_PORTS = [3939, 4939, 18939];
@@ -66,7 +67,7 @@ function openWindow(url, root) {
 }
 
 export async function runMenu({ root, probe, badPackages, menuPort, ports, fixedHttps }) {
-  let status = 'idle', step = '', error = '', port = 0, httpsPort = 0, child = null, attempt = 0, rooms = [];
+  let status = 'idle', party = 2, step = '', error = '', port = 0, httpsPort = 0, child = null, attempt = 0, rooms = [];
   let pageOpen = false, openedAt = -Infinity; // 本机的游戏页；上次打开的时刻
   // 浏览器启动和加载页面需要时间，这期间连点也不能再开
   const gameOpen = () => pageOpen || performance.now() - openedAt < OPENING_MS;
@@ -94,7 +95,7 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
   const pages = new Set();
   let sent = '', connected = false, browser = null;
   const state = () => ({
-    app: APP, status, step, error, log, windows,
+    app: APP, status, party, step, error, log, windows,
     ...(status === 'running' ? {
       httpsPort, rooms, gameOpen: gameOpen(), addresses: shareAddresses().map((a) => ({ label: a.label, vpn: a.vpn, url: `https://${a.address}:${httpsPort}` })),
     } : {}),
@@ -109,8 +110,10 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
   const exitIfClosed = () => setTimeout(() => { if (connected && !pages.size && !browser) process.exit(); }, 3000);
 
   // ---------- 操作 ----------
-  async function create() {
+  /** people：参与人数，决定各关的规格 */
+  async function create(people) {
     if (status === 'starting' || status === 'running') return;
+    party = people;
     status = 'starting'; error = ''; log = []; rooms = []; pageOpen = false; openedAt = -Infinity;
     const mine = ++attempt, cancelled = () => mine !== attempt;
     const fail = (message) => { if (!cancelled()) { status = 'error'; error = message; child = null; push(); } };
@@ -139,7 +142,7 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
       if (!port) return fail(`端口都被占用或保留了（试过 ${ports.join('、')}）。请关闭占用端口的程序后重试。`);
 
       const server = run(process.execPath, ['server/index.ts'], {
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, PORT: String(port), HTTPS_PORT: String(httpsPort) },
+        stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, PORT: String(port), HTTPS_PORT: String(httpsPort), PARTY: String(people) },
       });
       server.on('message', (m) => {
         if (cancelled()) return;
@@ -173,7 +176,12 @@ export async function runMenu({ root, probe, badPackages, menuPort, ports, fixed
   }
 
   const actions = {
-    create: () => { void create(); return state(); },
+    create: (body) => {
+      const people = parseParty(body);
+      if (!people) return { error: '参与人数只能是 2、3 或 4 人及以上。' };
+      void create(people);
+      return state();
+    },
     stop: async () => { await stop(); return state(); },
     join: joinServer,
     /** 已经开着就不再打开；body 为 again 时照样再开一个 */

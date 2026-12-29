@@ -50,12 +50,19 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 ## 其他通用机制
 
-都是 `LevelLayout` 里的可选字段，关卡只写位置，目前只有第二关在用。
+都是 `LevelLayout` 里的可选字段，关卡只写位置。前四项第二关在用，倾斜的板第三关在用。
 
 - **升降门** `hatches`：由关卡规则开关，服务器调用 `LevelHost.setHatch`，开关状态和解谜房的门一起存在 `DoorState` 里。画面和声音在 `client/src/world/hatch.ts`。落下前由关卡自己检查门洞里有没有人。
 - **铆钉** `rivets`：影响移动，写在 `sim.ts`，对准的判断在 `shared/player/rivet.ts`，画面和声音在 `client/src/world/rivets.ts`。挂着时 `PlayerState.hang` 不为 0，不能用别的东西。不要钉在按钮、转门旁边，抓铆钉优先。
 - **无光区域** `dark`：镜头在里面时关掉日月和天光。点光源没有阴影，会透过墙，所以关卡的灯要按 `FrameInfo.dark` 开关。
 - **对讲机频道**：物品数据的 `net`。有 `net` 的频道里只有一台广播器（`mic`），它与各对讲机互通，对讲机之间不通；省略则是普通对讲机。规则在 `shared/world/props.ts` 的 `hears`，每个频道各自一次一人发话。
+
+- **倾斜的板** `boards`：`Solid` 的 `tilt` 字段记着顶面每米升高多少，`probe` 据此算顶面高度，所以走路、跳跃、天花板都不用另写。侧面保持竖直，画的时候要用错切而不是旋转，才与碰撞一致。
+  - 固定在板上的东西（第三关的护栏）写进板的 `tilt.fixed`，各自也是带 `tilt` 的 `Solid`，支点与板相同，同样要加进关卡的 `solids`。
+  - 板可以有几种规格：各规格的位置和大小写在 `Solid.sizes`，正用着第几种随倾斜一起放在快照里。护栏同理；不倾斜但跟着换的（围栏）写进 `tilt.around`。换规格按开服时选的人数定，玩到一半不要换，否则板上和周围的人会被关进板里。
+  - 碰撞网格里每块板只有一份，各游戏房间的倾斜和规格存在 `DoorState.tilts`，`useDoors` 切换房间时写进去。
+  - 倾斜放在快照的 `tilt` 里，与自己的权威位置是同一时刻，客户端重放按键才不会被拉扯。30Hz 更新，画面用与 `session.ts` 的 `Smoother` 相同的速度（每秒 14）追上去，脚才贴着板。
+  - 整块板占据从最低处到最高处的空间，人不能待在底下。物品放在上面不会往低处滚。
 
 ## 加一种物品
 
@@ -142,7 +149,25 @@ git push origin main
 
 ## 调参
 
-第一关的参数在 `shared/levels/fog-glass/config.ts`。在 `dev` 分支的游戏里按 F2 打开调参面板，在“第一关参数”一页实时调整，满意后写回该文件。
+在 `dev` 分支的游戏里按 F2 打开调参面板，实时调整，满意后点“保存当前配置”。
+
+| 面板 | 代码里的默认值和范围 |
+|---|---|
+| 第一关参数 | `shared/levels/fog-glass/config.ts` |
+| 第三关参数 | `shared/levels/balance/config.ts` |
+| 光强 | `shared/world/light-params.ts` |
+
+- 保存的值写进 `server/tuning.json`，只记与代码默认值不同的，盖过代码里的。**改代码里的默认值却不起作用时，先看这个文件里是不是也有这一项**；想回到代码里的值，删掉那一项。
+- 这个文件要提交，会随发布进入 `main`：`main` 不能保存，但照样使用里面的值。
+- 不直接改写 `config.ts`，因为 `npm run dev` 会随之重启，把正在玩的人都断开。
+- 保存只影响之后新建的房间；已经开着的别的房间不变。光强由服务器在进房时下发。
+- 测试里的 `new Room()` 默认把参数存在内存里，不读也不写这个文件。
+
+**加一个参数面板**：参数表用 `shared/tuning.ts` 的 `param` 写，在 `shared/panels.ts` 的 `PANELS` 登记；界面用 `client/src/tuning-panel.ts` 的 `Panel`，自带恢复默认、保存当前配置、复制当前值；关卡在服务器用 `LevelHost.tuned('面板名')` 取初始值。
+
+## 参与人数
+
+启动器里选的人数（2、3、4 人及以上）经环境变量 `PARTY` 传给游戏服务器，再到每个房间、每一关的 `LevelHost.party`。每关建立时据此选规格，之后不变，与实际来了几个人无关。目前只有第三关有三种规格，第一、二关只有一种。
 
 ## 测试
 

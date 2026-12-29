@@ -8,11 +8,11 @@ type Samples = Float32Array<ArrayBuffer>;
 /** 一个共振：频率（Hz）、响度、每秒衰减多少 */
 type Mode = [frequency: number, loud: number, decay: number];
 
-const TAU = Math.PI * 2;
-const blank = (seconds: number): Samples => new Float32Array(Math.round(seconds * SOUND_RATE));
+export const TAU = Math.PI * 2;
+export const blank = (seconds: number): Samples => new Float32Array(Math.round(seconds * SOUND_RATE));
 
 /** 从 at 秒起敲一下：几个很快衰减的共振，加上撞击瞬间的一小段噪声。bright：噪声有多亮，0–1，越小越闷 */
-function knock(out: Samples, at: number, modes: Mode[], noise: number, gain: number, bright = 0.5) {
+export function knock(out: Samples, at: number, modes: Mode[], noise: number, gain: number, bright = 0.5) {
   const start = Math.round(at * SOUND_RATE);
   let low = 0;
   for (let i = start; i < out.length; i++) {
@@ -25,7 +25,7 @@ function knock(out: Samples, at: number, modes: Mode[], noise: number, gain: num
 }
 
 /** 峰值调到 1；结尾淡出，免得截断处多出"啪"的一声 */
-function finish(out: Samples) {
+export function finish(out: Samples) {
   let peak = 1e-6;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
   const fade = Math.min(out.length, 300);

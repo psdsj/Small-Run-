@@ -23,6 +23,15 @@ section, #on { display: grid; gap: 16px; }
 label { display: grid; gap: 4px; }
 input { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: inherit; }
 button { font: inherit; font-weight: 600; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 4px; }
+#party { display: flex; gap: 8px; }
+#party label { flex: 1; display: block; position: relative; }
+#party input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+#party span { display: block; padding: 10px 4px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 600; text-align: center; white-space: nowrap; }
+#party input:checked + span { background: var(--ink); color: var(--paper); }
+#party input:focus-visible + span { outline: 3px solid #2b7cab; outline-offset: 2px; }
+fieldset:disabled { opacity: .6; }
 .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 button:hover { filter: brightness(1.08); }
 button:disabled { opacity: .6; cursor: default; }
@@ -57,10 +66,18 @@ details > * + * { margin-top: 8px; }
 <main>
   <section id="host" role="tabpanel" aria-labelledby="tab-host">
     <p id="off">在这台电脑上开服，再把地址发给朋友，用浏览器打开就能玩。</p>
+    <fieldset id="people">
+      <legend>几个人一起玩？人越多，关卡越大。</legend>
+      <div id="party">
+        <label><input type="radio" name="party" value="2" checked><span>2 人</span></label>
+        <label><input type="radio" name="party" value="3"><span>3 人</span></label>
+        <label><input type="radio" name="party" value="4"><span>4 人及以上</span></label>
+      </div>
+    </fieldset>
     <button id="create" type="button" class="primary">创建服务器</button>
     <p id="create-error" class="error" role="alert"></p>
     <div id="on" hidden>
-      <p role="status" class="on-air">服务器运行中，把地址发给朋友：</p>
+      <p role="status" class="on-air"><span id="size"></span>服务器运行中，把地址发给朋友：</p>
       <ul id="addresses"></ul>
       <p id="no-address" class="error" hidden>没有找到可用的网络，朋友暂时连不上你。请检查网络连接。</p>
       <p id="no-vpn" class="note" hidden>局域网地址只有同一网络里的人能用。朋友在别处时，请双方先连上 Tailscale 等虚拟局域网，新地址会自动出现在这里。</p>
@@ -127,11 +144,16 @@ function addressRow(a) {
   return li;
 }
 
+const party = (n) => document.querySelector(`#party input[value="${n}"]`);
+try { (party(localStorage.getItem('party')) ?? party(2)).checked = true; } catch {}
+
 function render(s) {
   const starting = s.status === 'starting';
   running = s.status === 'running';
   $('gone').hidden = true;
-  $('off').hidden = $('create').hidden = running;
+  $('off').hidden = $('people').hidden = $('create').hidden = running;
+  $('people').disabled = starting;
+  if (starting || running) { party(s.party).checked = true; $('size').textContent = s.party === 4 ? '4 人及以上的' : `${s.party} 人的`; }
   $('on').hidden = !running;
   $('create').disabled = starting;
   $('create').textContent = starting ? s.step : '创建服务器';
@@ -157,10 +179,15 @@ function render(s) {
 
 const events = new EventSource('/api/events');
 events.onmessage = (e) => render(JSON.parse(e.data));
-events.onerror = () => { running = false; $('gone').hidden = false; $('on').hidden = true; $('create').hidden = false; $('create').disabled = true; };
+events.onerror = () => { running = false; $('gone').hidden = false; $('on').hidden = true; $('people').hidden = $('create').hidden = false; $('people').disabled = true; $('create').disabled = true; };
 addEventListener('beforeunload', (e) => { if (running) e.preventDefault(); }); // 关窗口会关服务器，先确认
 
-$('create').onclick = () => { $('create').disabled = true; void post('create'); };
+$('create').onclick = () => {
+  const people = document.querySelector('#party input:checked').value;
+  try { localStorage.setItem('party', people); } catch {}
+  $('create').disabled = $('people').disabled = true;
+  void post('create', people);
+};
 $('play').onclick = async () => { const r = await post('play'); $('already').hidden = !r.open; };
 $('again').onclick = () => { $('already').hidden = true; void post('play', 'again'); };
 $('stop').onclick = () => { if (confirm('关闭后，正在玩的人都会断开。确定关闭服务器？')) void post('stop'); };

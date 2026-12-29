@@ -26,6 +26,7 @@ const GROUND_ACCEL = 24, AIR_ACCEL = 14;
 const MAX_FALL = 30;
 const FLOAT_DEPTH = 0.95;      // 游泳时脚底在水面下多深
 const STEP = 0.3;              // 可直接迈上的高度
+const RAIL_STEP = 0.05;        // 护栏不算台阶，只留一点余量，站在上面随板升高时不会陷进去
 const HEAD_STEP = 0.3;         // 踩到别人头顶的容差
 const HEAD_REACH = 0.36;       // 两人中心水平距离小于此值才算踩住
 const COYOTE = 0.1, JUMP_BUFFER = 0.12;
@@ -136,7 +137,7 @@ export function slide(s: PlayerState, dx: number, dz: number) {
     for (const list of [solidsNear(s.x, s.z), shutGates()]) for (const o of list) {
       if (s.y + s.h <= o.y0 + 0.001 || s.y >= o.y1 - 0.001) continue;
       const c = probe(o, s.x, s.z);
-      if (c.dist >= RADIUS || s.y >= c.top - STEP) continue;
+      if (c.dist >= RADIUS || s.y >= c.top - (o.rail ? RAIL_STEP : STEP)) continue;
       const push = RADIUS - c.dist;
       s.x += c.nx * push; s.z += c.nz * push;
       const vn = s.vx * c.nx + s.vz * c.nz;
@@ -354,7 +355,7 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     for (const o of solidsNear(s.x, s.z)) {
       if (o.y1 <= ground) continue;
       const c = probe(o, s.x, s.z);
-      if (c.dist < RADIUS * 0.9 && c.top > ground && c.top <= prevY + STEP) ground = c.top;
+      if (c.dist < RADIUS * 0.9 && c.top > ground && c.top <= prevY + (o.rail ? RAIL_STEP : STEP)) ground = c.top;
     }
     for (const o of others.values()) {
       const top = o.y + o.h;

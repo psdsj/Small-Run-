@@ -1,6 +1,9 @@
 // "柱体"：水平截面为矩形或圆，底面水平，顶面可倾斜。人造物、树干和岩石都用它表示。
 // 服务器碰撞和客户端渲染读同一份数据，所以看到的就是能碰到的。
 
+/** 水平方向的位置和半尺寸 */
+export interface Shape { x: number; z: number; hx: number; hz: number }
+
 export interface Solid {
   kind: 'box' | 'cyl' | 'ramp';
   x: number; z: number;
@@ -11,6 +14,12 @@ export interface Solid {
   tree?: 'fir' | 'leafy';      // 碰撞只有树干，树冠由 client/src/env/plants.ts 画
   rock?: true;                 // 仅影响渲染：画成天然岩石
   glass?: boolean;             // 由 关卡自己画
+  /** 护栏：不能像台阶那样直接迈上去，要跳得比它高才过得去，否则跳起来时身体会从它的上半截穿过 */
+  rail?: true;
+  /** 会倾斜的板：顶面和底面每米升高 gx（本地 +X）、gz（本地 +Z），侧面保持竖直。bottom、top 是水平时的高度，y0、y1 是此刻的最低、最高处。只由 map.ts 的 DoorState.setTilt 改。x、z 是支点；fixed 是固定在板上、跟着一起动的东西（护栏），支点与板相同；around 是不动、但随板换规格的东西（围栏）。都不能旋转 */
+  tilt?: { gx: number; gz: number; bottom: number; top: number; x: number; z: number; fixed?: Solid[]; around?: Solid[] };
+  /** 有几种规格的，各规格的位置和大小；此刻用的那种写在 x、z、hx、hz 里。画面由关卡自己画 */
+  sizes?: Shape[];
 }
 
 export const solid = (kind: Solid['kind'], x: number, z: number, y0: number, y1: number, hx: number, hz: number, color: string, yaw = 0): Solid =>
@@ -45,6 +54,7 @@ export function probe(s: Solid, x: number, z: number): Contact {
   }
   c.nx = nx * s.cos + nz * s.sin;
   c.nz = -nx * s.sin + nz * s.cos;
+  if (s.tilt) c.top = s.tilt.top + s.tilt.gx * (s.x + px - s.tilt.x) + s.tilt.gz * (s.z + pz - s.tilt.z);
   if (s.kind === 'ramp') c.top = s.y0 + (s.y1 - s.y0) * ((s.hz - pz) / (2 * s.hz));
   return c;
 }

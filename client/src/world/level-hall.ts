@@ -28,6 +28,16 @@ const PICTURES: Record<LevelId, (g: Pen) => void> = {
     }
     g.fillStyle = '#f2c14e'; g.beginPath(); g.arc(290, 255, 20, 0, 7); g.fill();
   },
+  // 架在球上的斜板，小球正往洞那边滚
+  balance: (g) => {
+    g.fillStyle = '#9fd0cb'; g.fillRect(0, 0, 512, 420);
+    g.fillStyle = '#3d6fb6'; g.beginPath(); g.arc(256, 330, 84, 0, 7); g.fill();
+    g.save(); g.translate(256, 226); g.rotate(0.2);
+    g.fillStyle = '#f2c14e'; g.fillRect(-215, -20, 430, 44);
+    g.fillStyle = INK; g.fillRect(105, -20, 66, 32);
+    g.fillStyle = '#e4572e'; g.beginPath(); g.arc(-70, -56, 36, 0, 7); g.fill();
+    g.restore();
+  },
 };
 
 function picture(level: LevelId, order: number) {

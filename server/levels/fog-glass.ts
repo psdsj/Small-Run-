@@ -12,14 +12,14 @@ import type { LevelHost, LevelRun } from './level.ts';
 const FILM_EVERY = 6; // 每 6 个 tick 发一次起雾程度 = 10Hz
 
 export class FogGlassRun implements LevelRun {
-  readonly pane = new Pane();
+  readonly pane: Pane;
   private strokes: Stroke[] = [];                       // 尚未发出的笔画
   private filmSent = '';
   private touches = new Map<number, [number, number]>(); // 各玩家的手指或布上一刻在玻璃上的位置（毫米）
   readonly quiz: PuzzleRun;
   private host: LevelHost;
 
-  constructor(host: LevelHost) { this.host = host; this.quiz = new PuzzleRun(host); }
+  constructor(host: LevelHost) { this.host = host; this.pane = new Pane(host.tuned('fog-glass')); this.quiz = new PuzzleRun(host); }
 
   welcome(send: (msg: LevelServerMsg) => void) {
     send({ t: 'config', config: this.pane.config });

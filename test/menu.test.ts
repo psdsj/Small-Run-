@@ -9,6 +9,7 @@ import WebSocket from 'ws';
 import { shareAddresses } from '../server/addresses.ts';
 // @ts-expect-error 启动脚本是普通 JS，没有类型
 import { parseAddress } from '../scripts/menu.mjs';
+import { PROTOCOL_VERSION, type ServerMsg } from '../shared/protocol.ts';
 
 const MENU = 'http://127.0.0.1:3965', PORT = 3966;
 const env = { ...process.env, NO_OPEN: '1', MENU_PORT: '3965', PORT: String(PORT), HTTPS_PORT: '' };
@@ -80,8 +81,17 @@ test('创建、检查地址、关闭、再创建；启动器被杀时服务器�
   await post('/api/create'); await post('/api/stop'); // 启动途中取消
   assert.equal((await state()).status, 'idle');
 
-  await post('/api/create');
+  // 选的人数一路传到关卡
+  assert.match((await post('/api/create', '5')).error, /人数/);
+  assert.equal((await post('/api/create', '3')).party, 3);
   await until(async () => (await state()).status === 'running');
+  const player = new WebSocket(`ws://localhost:${PORT}/ws`), log: ServerMsg[] = [];
+  player.on('message', (d) => log.push(JSON.parse(String(d))));
+  await once(player, 'open');
+  player.send(JSON.stringify({ t: 'hello', v: PROTOCOL_VERSION, name: 'A', room: null, token: null }));
+  await until(async () => log.some((m) => m.t === 'balance'));
+  assert.equal(log.find((m) => m.t === 'balance')!.size, 1);
+  player.close();
   menu.kill();
   await until(async () => !await up());
 });

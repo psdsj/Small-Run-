@@ -5,7 +5,10 @@ import { inZone, SLIDE_SECONDS, type Turnstile } from '../shared/levels/level.ts
 import { DEV_TOOLS } from '../shared/flags.ts';
 import { DAY_MINUTES } from '../shared/world/day.ts';
 import { levels as layouts } from '../shared/levels/index.ts';
-import { DoorState, hatches, propSpawns, puzzleRooms, radioRoomAt, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
+import type { Party } from '../shared/levels/level.ts';
+import { isPanel } from '../shared/panels.ts';
+import { boards, DoorState, hatches, propSpawns, puzzleRooms, radioRoomAt, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
+import { probe } from '../shared/world/solid.ts';
 import { hears, isRadio } from '../shared/world/props.ts';
 import { LEVEL_BUTTONS } from '../shared/world/level-hall.ts';
 import { type Look, startingLook } from '../shared/world/dyes.ts';
@@ -16,7 +19,9 @@ import { type Launch, launchVelocity, LONG_PRESS, pickDoorButton, pickLevel, pic
 import { Btn, carryPoint, ceiling, type Command, carryRiders, createState, eyeHeight, isAbove, isSwimming, type PlayerState, RADIUS, slide, stepPlayer, TICK } from '../shared/player/sim.ts';
 import { type Bot, createBots } from './bots.ts';
 import { createLevels } from './levels/index.ts';
+import type { LevelRun } from './levels/level.ts';
 import { collideProps, createProps, type LiveProp, placeProp, stepProp } from './props.ts';
+import { Tuning } from './tuning.ts';
 
 const RESUME_MS = 60_000;      // 断线后保留角色多久
 const EMPTY_ROOM_MS = 120_000; // 空房间保留多久
@@ -54,18 +59,8 @@ export class Room {
   private players = new Map<number, Player>();
   private world = new Map<number, PlayerState>(); // 只含在线玩家和模拟玩家
   private props = createProps();
-  private levels = createLevels({
-    props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg),
-    teleport: (id, to) => { const p = this.players.get(id); if (p) this.moveTo(p, to); },
-    isHatchOpen: (h) => this.doors.isOpen(hatches.indexOf(h)),
-    setHatch: (h, open) => {
-      const i = hatches.indexOf(h);
-      if (this.doors.isOpen(i) === open) return;
-      this.doors.setHatch(i, open);
-      for (const b of this.props) b.asleep = false;
-      this.broadcast({ t: 'hatches', open: this.doors.openHatches });
-    },
-  });
+  private levels: LevelRun[];
+  private tuning: Tuning;
   private doors = new DoorState();
   private doorsAt = puzzleRooms.map(() => -Infinity); // 各解谜房的门上次开关是第几个 tick
   private speakers = new Map<string, number>();    // 各对讲机频道 → 正占用它的玩家（半双工）。普通对讲机的频道是空字符串
@@ -73,7 +68,29 @@ export class Room {
   private tickNo = 0;
   private botsAt = -Infinity;
 
-  constructor(code: string) { this.code = code; }
+  /** party：参与人数，各关据此决定规格。tuning：保存的参数存在哪里 */
+  constructor(code: string, party: Party = 2, tuning = new Tuning()) {
+    this.code = code; this.tuning = tuning;
+    this.levels = createLevels({
+      party, tuned: (panel) => tuning.load(panel),
+      props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg),
+      teleport: (id, to) => { const p = this.players.get(id); if (p) this.moveTo(p, to); },
+      setTilt: (board, gx, gz, size = 0) => {
+        const i = boards.indexOf(board), old = this.doors.tilts[i];
+        if (old.gx === gx && old.gz === gz && old.size === size) return;
+        this.doors.setTilt(i, gx, gz, size);
+        for (const b of this.props) if (b.asleep && probe(board, b.x, b.z).dist < b.r) b.asleep = false; // 停在上面的跟着动
+      },
+      isHatchOpen: (h) => this.doors.isOpen(hatches.indexOf(h)),
+      setHatch: (h, open) => {
+        const i = hatches.indexOf(h);
+        if (this.doors.isOpen(i) === open) return;
+        this.doors.setHatch(i, open);
+        for (const b of this.props) b.asleep = false;
+        this.broadcast({ t: 'hatches', open: this.doors.openHatches });
+      },
+    });
+  }
 
   /** 加入或凭 token 恢复。房间满员返回 null。 */
   join(ws: WebSocket, name: string, token: string | null, invite: string | null = null): number | null {
@@ -90,6 +107,7 @@ export class Room {
     p.queue = []; p.last.seq = 0; p.starved = 0; p.wait = 0; p.spare = Infinity;
     this.world.set(p.id, p.state);
     send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: DEV_TOOLS });
+    send(ws, { t: 'defaults', values: this.tuning.all() });
     send(ws, { t: 'doors', shut: this.doors.list });
     send(ws, { t: 'hatches', open: this.doors.openHatches });
     for (const l of this.levels) l.welcome((msg) => send(ws, msg));
@@ -171,6 +189,7 @@ export class Room {
     }
     if (msg.t === 'chat') return this.chat(p, msg.text);
     if (msg.t === 'bots') return DEV_TOOLS ? this.setBots(msg.on === true) : undefined;
+    if (msg.t === 'save-tuning') return DEV_TOOLS ? this.saveTuning(ws, msg.panel, msg.values) : undefined;
     if (msg.t === 'travel') return this.travel(p, msg.to);
     if (msg.t === 'hello' || msg.t === 'ping') return;
     if (msg.t !== 'c') { for (const l of this.levels) l.receive(msg, p); return; }
@@ -455,10 +474,18 @@ export class Room {
     }
     const props = this.props.map((b): WireProp => [b.id, r3(b.x), r3(b.y), r3(b.z), b.holder, r3(b.yaw), b.dye || (b.on ? 1 : 0)]);
     const day = FIXED_DAY ? Number(FIXED_DAY) : Math.round(((performance.now() - this.born) / 60_000 / DAY_MINUTES + 0.1) % 1 * 1e4) / 1e4;
-    const time = r3(now);
+    const time = r3(now), tilt = this.doors.tilts.flatMap(({ gx, gz, size }) => [gx, gz, size].map((v) => Math.round(v * 1e5) / 1e5));
     for (const p of this.humans) {
-      send(p.ws!, { t: 's', time, ack: p.last.seq, you: p.state, p: wire, b: props, day });
+      send(p.ws!, { t: 's', time, ack: p.last.seq, you: p.state, p: wire, b: props, tilt, day });
     }
+  }
+
+  /** 把某个参数面板的值存成默认值。已经开着的别的房间不受影响，新建的房间才用 */
+  private saveTuning(ws: WebSocket, panel: unknown, values: unknown) {
+    if (!isPanel(panel)) return;
+    const ok = this.tuning.save(panel, values);
+    if (ok) this.broadcast({ t: 'defaults', values: this.tuning.all() });
+    send(ws, { t: 'saved', panel, ok });
   }
 
   private broadcast(msg: ServerMsg) { for (const p of this.humans) send(p.ws!, msg); }
@@ -472,12 +499,15 @@ export class Room {
 
 export class Rooms {
   private rooms = new Map<string, Room>();
+  private party: Party; private tuning: Tuning;
+
+  constructor(party: Party = 2, tuning = new Tuning()) { this.party = party; this.tuning = tuning; }
 
   create(): Room {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
     let code: string;
     do code = Array.from({ length: 4 }, () => letters[randomInt(letters.length)]).join(''); while (this.rooms.has(code));
-    const room = new Room(code);
+    const room = new Room(code, this.party, this.tuning);
     this.rooms.set(code, room);
     return room;
   }

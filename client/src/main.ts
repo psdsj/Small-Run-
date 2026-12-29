@@ -35,6 +35,8 @@ import { type MicState, Voice } from './net/voice.ts';
 import { createPost } from './env/post.ts';
 import { createWorld } from './world/world.ts';
 import { createLightPanel } from './world/light-tuning.ts';
+import { setUsualLights } from './world/lighting.ts';
+import { onSave, saved, setUsual } from './tuning-panel.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
@@ -91,7 +93,7 @@ const hall = new LevelHall(scene, sound);
 useDoors(doors.state);
 const lifts = new Hatches(scene, doors.state, sound), rivetViews = new Rivets(scene, sound);
 const lens = new Lens(camera, $('hud'));
-const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null, gm: dev?.gm ?? null });
+const levels = createLevelViews({ scene, send: (msg) => net?.send(msg), sound, tuning: dev?.tuning ?? null, gm: dev?.gm ?? null, balance: dev?.balance ?? null });
 if (DEV_TOOLS) createSoundPanel(dev!.sounds, { 通用: previews, ...Object.fromEntries(levels.flatMap((l) => (l.sounds ? [[l.sounds.title, l.sounds.list]] : []))) }, (samples, distance) => voice.preview(samples, distance));
 let tunable = false, entering = false; // entering：刚连上，还没收到门的状态
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
@@ -104,6 +106,7 @@ const hasBots = () => roster.some((p) => p.bot);
 function toggleBots() {
   net?.send({ t: 'bots', on: !hasBots() });
 }
+if (DEV_TOOLS) onSave((panel, values) => net?.send({ t: 'save-tuning', panel, values }));
 if (DEV_TOOLS) { input.onBots = toggleBots; dev!.bots.onclick = toggleBots; }
 function setView(third: boolean, orbit: boolean) {
   if (third && !thirdPerson) cameraDistance = 0; // 从眼睛处平滑拉远
@@ -266,9 +269,14 @@ function onMessage(msg: ServerMsg) {
   else if (msg.t === 'chat') showChat(msg.id, msg.text);
   else if (msg.t === 'doors') { doors.receive(msg.shut, !entering); }
   else if (msg.t === 'hatches') { lifts.receive(msg.open, !entering); entering = false; }
+  else if (msg.t === 'defaults') { setUsualLights(msg.values.lights); if (DEV_TOOLS) setUsual(msg.values); }
+  else if (msg.t === 'saved') { if (DEV_TOOLS) saved(msg.panel, msg.ok); }
   else if (msg.t === 'spin') turnstiles.spin(msg.door);
   else if (msg.t === 'warp') hall.press(msg.level);
-  else if (msg.t === 's') session?.onSnapshot(msg);
+  else if (msg.t === 's') {
+    doors.state.tilts.forEach((_, i) => doors.state.setTilt(i, msg.tilt[i * 3], msg.tilt[i * 3 + 1], msg.tilt[i * 3 + 2])); // 先于快照：重放按键时要用
+    session?.onSnapshot(msg);
+  }
   else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
 }
 
@@ -422,7 +430,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
     const dark = inDark(me.x, me.y + eyeHeight(me.h), me.z), night = setTime(DEV_TOOLS ? viewTime!(session.day) : session.day, dark);
     lens.update(!input.orbit && heldBy(me).lens && !!(me.buttons & Btn.Use), dt);
     syncAvatars(session.views, dt, night);
-    for (const l of levels) l.update(dt, night, { dark, me, players: [...session.views.values()], isOpen: (i) => doors.state.isOpen(i), lift: (i) => lifts.lift(i) });
+    for (const l of levels) l.update(dt, night, { dark, me, players: [...session.views.values()], isOpen: (i) => doors.state.isOpen(i), lift: (i) => lifts.lift(i), tilts: doors.state.tilts });
     turnstiles.update(dt); doors.update(dt); lifts.update(dt);
     const rivet = !me.hanging && !me.holding && !me.held ? pickRivet({ x: me.x, y: me.y + eyeHeight(me.h), z: me.z }, input.yaw, input.pitch) : -1;
     rivetViews.update(session.views, rivet, dt); booth.update(camera, quality); hall.update(dt);

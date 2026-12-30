@@ -1,6 +1,7 @@
 // 近距离语音。声音经 WebRTC 在玩家之间直接传输，游戏服务器只转交协商消息；
 // 距离衰减、变闷、左右声道和对讲机音效都在听的一方计算。
 import { roomAt, sightBlocked } from '../../../shared/world/map.ts';
+import { log, logWarning } from '../log.ts';
 import { keyOf, usualLoudness, volumeOf } from '../world/volumes.ts';
 
 export type MicState = 'on' | 'muted' | 'denied' | 'insecure' | 'pending';
@@ -77,7 +78,7 @@ export class Voice {
     }
     void this.ctx.resume();
     if (this.track?.readyState === 'live') return;
-    if (!navigator.mediaDevices?.getUserMedia) { this.mic = 'insecure'; return; }
+    if (!navigator.mediaDevices?.getUserMedia) { this.mic = 'insecure'; logWarning('当前网址不能用麦克风，需要 https'); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       this.track = stream.getAudioTracks()[0];
@@ -85,9 +86,9 @@ export class Voice {
       this.myMeter.fftSize = 512;
       this.ctx.createMediaStreamSource(stream).connect(this.myMeter);
       this.mic = 'on';
-      this.track.onended = () => { this.mic = 'denied'; };
+      this.track.onended = () => { this.mic = 'denied'; logWarning('麦克风已断开'); };
       for (const p of this.peers.values()) void p.sender?.replaceTrack(this.track);
-    } catch { this.mic = 'denied'; }
+    } catch (e) { this.mic = 'denied'; logWarning('麦克风不可用', e); }
   }
 
   toggleMute() {
@@ -123,7 +124,7 @@ export class Voice {
         if (p.pc.remoteDescription) await p.pc.addIceCandidate(signal.ice); else p.waiting.push(signal.ice);
       }
       if (signal.sdp) for (const c of p.waiting.splice(0)) await p.pc.addIceCandidate(c);
-    } catch (e) { console.warn('语音协商失败', e); }
+    } catch (e) { logWarning('语音协商失败', e); }
   }
 
   /** 每帧调用：按位置调整每个人的声音。 */
@@ -208,7 +209,7 @@ export class Voice {
       p.sender = p.pc.addTransceiver(this.track ?? 'audio', { direction: 'sendrecv' }).sender;
       await p.pc.setLocalDescription();
       this.send(id, { nonce: p.nonce, sdp: p.pc.localDescription!.toJSON() });
-    } catch (e) { console.warn('语音协商失败', e); }
+    } catch (e) { logWarning('语音协商失败', e); }
   }
 
   private create(id: number, nonce: number, offerer: boolean) {
@@ -219,6 +220,8 @@ export class Voice {
     pc.onicecandidate = (e) => { if (e.candidate) this.send(id, { nonce, ice: e.candidate.toJSON() }); };
     pc.ontrack = (e) => this.play(p, new MediaStream([e.track]));
     pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') log(`与玩家 ${id} 的语音已接通`);
+      if (pc.connectionState === 'failed') logWarning(`与玩家 ${id} 的语音连接失败`);
       if (pc.connectionState === 'failed' && offerer && this.peers.get(id) === p) setTimeout(() => { if (this.peers.get(id) === p) void this.offer(id); }, 2000);
     };
     return p;

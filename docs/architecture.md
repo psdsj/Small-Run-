@@ -122,6 +122,13 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 - 音效都有一个可调的音量（第三关的小球滚动和撞墙例外，`once(null, …)`，只受“全部音效”影响）：在 `shared/world/sound-params.ts` 加一项，生成波形时用 `once('名字', …)` 标上（不经过 `once` 的用 `volumes.ts` 的 `tag`），播放时自动乘上。面板里拖完会自动试听，靠的是音效预览的清单，所以两边都要加。
 - 能从已有状态的变化听出来的，直接在客户端判断；听不出来的（例如换牌时槽一直是满的），由服务器发一条只用来播放声音的消息。
 
+## 写日志
+
+客户端用 `client/src/log.ts` 的 `log`、`logWarning`、`logError`，不要直接写 `console`：三个都会输出到浏览器控制台，`DEV_TOOLS` 打开时还会出现在日志面板（`client/src/log-panel.ts`）里。
+
+- `log` 记正常的事件，`logWarning` 记能自己恢复或绕过的问题，`logError` 记功能坏了的情况。
+- 只在事件发生时记，不要每帧记；不要记玩家聊天的内容。
+
 ## 加一个环境
 
 1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`WildId` 加上新名字。各环境的 `x` 要相隔 `SPACING`，中间不能空一格。菜单按钮会自动出现。
@@ -132,7 +139,7 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 | 分支 | `DEV_TOOLS` | 用途 |
 |---|---|---|
-| `dev` | `true` | 开发，带调参、网络信息和模拟玩家 |
+| `dev` | `true` | 开发，带调参、网络信息、日志面板和模拟玩家 |
 | `main` | `false` | 给玩家的版本。这些功能不会打包进网页，服务器也不接受对应的消息 |
 
 发布时在 `dev` 上提交好改动，然后运行：

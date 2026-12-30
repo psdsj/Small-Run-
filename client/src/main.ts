@@ -12,6 +12,8 @@ import { ballAt, useBrush } from '../../shared/player/paint.ts';
 import { dyeOf, type Look } from '../../shared/world/dyes.ts';
 import { DEV_TOOLS } from '../../shared/flags.ts';
 import { createDevTools } from './dev-tools.ts';
+import { log, logError, logWarning } from './log.ts';
+import { createLogPanel } from './log-panel.ts';
 import { Avatar } from './player/avatar.ts';
 import { createLevelViews } from './levels/index.ts';
 import type { LevelContext } from './levels/level.ts';
@@ -44,6 +46,7 @@ import { onSave, saved, setUsual } from './tuning-panel.ts';
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
 const params = new URLSearchParams(location.search);
+if (DEV_TOOLS) createLogPanel(); // 放在最前面，后面初始化时的警告和错误才记得到
 const dev = DEV_TOOLS ? createDevTools() : null, viewTime = DEV_TOOLS ? createLightPanel(dev!.lights) : null;
 
 // ---------- 渲染 ----------
@@ -80,7 +83,7 @@ $('quality').onclick = () => { // 自动 → 高 → 中 → 低 → 自动
 function watchFrames(dt: number) {
   if (!autoQuality || !quality || dt > 0.2) return;
   slow = fps < 40 ? slow + dt : 0;
-  if (slow > 4) { slow = 0; quality--; applyQuality(); }
+  if (slow > 4) { slow = 0; quality--; applyQuality(); logWarning(`帧率不足 40，画质自动降到${QUALITY[quality]}`); }
 }
 applyQuality();
 
@@ -135,6 +138,7 @@ for (const [to, e] of environments.entries()) {
 function noticePlace(x: number) {
   const e = environmentAt(x);
   if (e === here) return;
+  log(`来到${e.name}`);
   if (here) { input.yaw = e.spawn.yaw; input.pitch = 0; cameraDistance = 0; }
   here = e;
   for (const b of $('places').children as HTMLCollectionOf<HTMLElement>) b.setAttribute('aria-current', String(b.dataset.env === e.id));
@@ -186,10 +190,11 @@ async function start(room: string | null) {
   await voice.start();
   $('error').textContent = '';
   starting = false;
+  log(room ? `正在加入房间 ${room.toUpperCase()}` : '正在创建房间');
   net = new Net({ name: nameInput.value }, room, {
     message: onMessage,
-    lost: () => { $('offline').hidden = false; },
-    closed: (reason) => toLobby(ERRORS[reason]),
+    lost: () => { $('offline').hidden = false; logWarning('连接断开，正在重连'); },
+    closed: (reason) => { (reason === 'unreachable' ? logError : logWarning)(`连接结束：${ERRORS[reason]}`); toLobby(ERRORS[reason]); },
   }, (DEV_TOOLS || import.meta.env.DEV) && Number(params.get('lag')) || 0);
 }
 
@@ -220,7 +225,7 @@ $('join-form').onsubmit = (e) => {
 $('edge-note').hidden = !navigator.userAgent.includes('Edg/');
 $('resume').onclick = () => input.lock();
 canvas.onclick = () => { if (session && !input.active) input.lock(); };
-$('leave').onclick = () => { history.replaceState(null, '', location.pathname); toLobby(); };
+$('leave').onclick = () => { log('离开房间'); history.replaceState(null, '', location.pathname); toLobby(); };
 $('copy').onclick = async () => {
   // 本机或局域网 http 地址换成局域网 https 地址：别人才打得开，也才能用麦克风
   const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
@@ -239,6 +244,7 @@ if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.pre
 function onMessage(msg: ServerMsg) {
   if (msg.t === 'welcome') {
     const first = !session;
+    log(`${first ? '进入' : '重新连上'}房间 ${msg.room}，玩家编号 ${msg.id}`);
     fresh = entering = true;
     ice = msg.ice; tunable = msg.tunable; invite = msg.invite;
     session = new Session(msg.id, (c) => net?.send({ t: 'c', c }));
@@ -255,7 +261,7 @@ function onMessage(msg: ServerMsg) {
       input.lock();
     }
   } else if (msg.t === 'roster') {
-    if (!fresh) hearPaint(roster, msg.players);
+    if (!fresh) { hearPaint(roster, msg.players); logRoster(roster, msg.players); }
     roster = msg.players;
     if (DEV_TOOLS) dev!.bots.textContent = hasBots() ? '移走模拟玩家' : '放入模拟玩家';
     const others = roster.filter((p) => p.id !== session?.id && !p.bot).map((p) => p.id); // 模拟玩家不说话，不建语音连接
@@ -274,7 +280,7 @@ function onMessage(msg: ServerMsg) {
   else if (msg.t === 'doors') { doors.receive(msg.shut, !entering); }
   else if (msg.t === 'hatches') { lifts.receive(msg.open, !entering); entering = false; }
   else if (msg.t === 'defaults') { setUsualLights(msg.values.lights); setUsualVolumes(msg.values.sounds); if (DEV_TOOLS) { setUsual(msg.values); volumePanel!.refresh(); } }
-  else if (msg.t === 'saved') { if (DEV_TOOLS) saved(msg.panel, msg.ok); }
+  else if (msg.t === 'saved') { if (DEV_TOOLS) { saved(msg.panel, msg.ok); if (msg.ok) log(`参数已保存：${msg.panel}`); else logError(`参数没有保存：${msg.panel}`); } }
   else if (msg.t === 'spin') turnstiles.spin(msg.door);
   else if (msg.t === 'warp') hall.press(msg.level);
   else if (msg.t === 's') {
@@ -282,6 +288,11 @@ function onMessage(msg: ServerMsg) {
     session?.onSnapshot(msg);
   }
   else if (msg.t !== 'error' && msg.t !== 'pong') for (const l of levels) l.receive(msg);
+}
+
+function logRoster(before: RosterEntry[], after: RosterEntry[]) {
+  for (const p of after) if (!before.some((q) => q.id === p.id)) log(`${p.name} 进入房间`);
+  for (const p of before) if (!after.some((q) => q.id === p.id)) log(`${p.name} 离开房间`);
 }
 
 /** 名单上的圆点、举手图标的颜色跟着头走 */

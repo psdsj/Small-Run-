@@ -2,13 +2,14 @@
 // 加关卡不用改这里，见 shared/levels/index.ts。
 import { levels } from '../levels/index.ts';
 import { type Hatch, inZone, type PuzzleRoom, type Rivet, type Turnstile } from '../levels/level.ts';
+import { coastSolids } from './coast-site.ts';
 import { islandProps, islandSolids } from './island.ts';
 import { scatterNature } from './nature.ts';
 import type { PropSpawn } from './props.ts';
 import { probe, type Solid, solid } from './solid.ts';
 import { terrainHeight } from './terrain.ts';
 
-export const solids: Solid[] = [...islandSolids, ...levels.flatMap((l) => l.solids), ...scatterNature()];
+export const solids: Solid[] = [...islandSolids, ...coastSolids, ...levels.flatMap((l) => l.solids), ...scatterNature()];
 
 /** 全部物品。线上用序号（从 1 开始）指代它们，所以两端的顺序必须一致。 */
 export const propSpawns: PropSpawn[] = [...islandProps, ...levels.flatMap((l) => l.props)];

@@ -2,6 +2,7 @@
 // 高度场由服务器和客户端各自算出，结果必须一致：只用整数哈希和确定的公式，不要引入随机数。
 
 import { type LevelId, levelOffset, ROW } from '../levels/sites.ts';
+import { coastHeight } from './coast.ts';
 
 /** 小岛中央平地的高度，以及各环境共同的水面高度 */
 export const GROUND = 1;
@@ -154,7 +155,7 @@ const flatHeight = () => GROUND;
 const FLAT_HALF = Math.max(96, Math.ceil(ROW / 4) * 2 + 40);
 
 /** 有自然景物的环境 */
-export type WildId = 'island' | 'mountain' | 'valley';
+export type WildId = 'island' | 'mountain' | 'valley' | 'coast';
 export interface Environment {
   id: WildId | 'levels';
   name: string; about: string;
@@ -172,6 +173,7 @@ export const environments: Environment[] = [
   { id: 'mountain', name: '山川', about: '雪山、湖泊和云杉林', x: SPACING, height: mountainHeight, grid: new Grid(160, 2, mountainHeight), path: MOUNTAIN_PATH, edge: 136, spawn: { x: 4, z: 96, yaw: 0.12 } },
   { id: 'valley', name: '河谷', about: '蜿蜒的河与层状崖壁', x: SPACING * 2, height: valleyHeight, grid: new Grid(160, 2, valleyHeight), path: VALLEY_PATH, edge: 136, spawn: { x: riverX(108) + 19, z: 108, yaw: 0.1 } },
   { id: 'levels', name: '关卡', about: '全部关卡排成一排', x: -SPACING, height: flatHeight, grid: new Grid(FLAT_HALF, 2, flatHeight), path: [], edge: FLAT_HALF - 8, spawn: { x: 0, z: -12, yaw: Math.PI } },
+  { id: 'coast', name: '海岸', about: '码头、吊桥、礁石湾和崖壁', x: SPACING * 3, height: coastHeight, grid: new Grid(96, 1, coastHeight), path: [], edge: 88, spawn: { x: 0, z: -5, yaw: 0 } },
 ];
 /** 某处属于哪个环境 */
 export const environmentAt = (x: number) => westToEast[Math.max(0, Math.min(westToEast.length - 1, Math.round((x - westToEast[0].x) / SPACING)))];

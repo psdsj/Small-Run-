@@ -18,6 +18,8 @@ export interface Solid {
   rock?: true;                 // 仅影响渲染：画成天然岩石
   ground?: Ground;             // 踩在上面算哪种地面；省略则岩石为 rock，其余为 floor
   glass?: boolean;             // 由 关卡自己画
+  /** 画面由环境自己画（写实的吊桥等，见 client/src/env/bridge.ts），不从纯色方块实例化。只影响渲染 */
+  pass?: true;
   /** 护栏：不能像台阶那样直接迈上去，要跳得比它高才过得去，否则跳起来时身体会从它的上半截穿过 */
   rail?: true;
   /** 会倾斜的板：顶面和底面每米升高 gx（本地 +X）、gz（本地 +Z），侧面保持竖直。bottom、top 是水平时的高度，y0、y1 是此刻的最低、最高处。只由 map.ts 的 DoorState.setTilt 改。x、z 是支点；fixed 是固定在板上、跟着一起动的东西（护栏），支点与板相同；around 是不动、但随板换规格的东西（围栏）。都不能旋转 */

@@ -33,6 +33,11 @@ export function terrainSurface(x: number, z: number): Surface {
   const up = 1 / Math.hypot((grid.at(lx + 1, z) - grid.at(lx - 1, z)) / 2, 1, (grid.at(lx, z + 1) - grid.at(lx, z - 1)) / 2);
   if (up < 0.73) return 'rock';
   // 水边：小岛是沙滩，山川和河谷是卵石滩
+  // 海岸：沙滩，礁石顶上和崖顶是岩石
+  if (e.id === 'coast') {
+    if (h < 1.0) return 'sand';
+    if (h > 2.6 && up < 0.93) return 'rock';
+  }
   if (h < (e.id === 'island' ? 0.75 : 1.15)) return e.id === 'island' ? 'sand' : 'gravel';
   if (up < 0.83) return 'gravel'; // 坡上的碎石
   return treesNear(x, z, LITTER).size ? 'forest' : 'grass';

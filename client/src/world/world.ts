@@ -46,7 +46,7 @@ export function createWorld(renderer: THREE.WebGLRenderer) {
   const at = (x: number, y: number, z: number, yaw: number, sx: number, sy: number, sz: number) =>
     new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(up, yaw), new THREE.Vector3(sx, sy, sz));
   for (const s of solids) {
-    if (s.glass || s.tree || s.rock) continue; // 玻璃由关卡自己画，树和岩石见 env/plants.ts
+    if (s.glass || s.tree || s.rock || s.pass) continue; // 玻璃由关卡自己画，树和岩石见 env/plants.ts，写实的桥见 env/bridge.ts
     put(s.kind === 'box' ? box : s.kind === 'ramp' ? ramp : cyl, s.color, at(s.x, (s.y0 + s.y1) / 2, s.z, s.yaw, s.hx, s.y1 - s.y0, s.kind === 'cyl' ? s.hx : s.hz));
   }
   for (const g of groups.values()) scene.add(instances(g.geo, g.color, g.list));

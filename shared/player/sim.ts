@@ -286,9 +286,9 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
     s.vy = JUMP_V; s.jumpBuf = 0; s.coyote = 0; s.grounded = false; s.ride = 0;
   }
 
-  // 海床越深越游不出去
+  // 海床越深越游不出去。只在浮在水里时算：站在深水上方的吊桥或码头上，脚下不是海床，照样能走
   const seabed = terrainHeight(s.x, s.z);
-  if (seabed < SEA_SHALLOW && terrainHeight(s.x + s.vx * DT, s.z + s.vz * DT) < seabed) {
+  if (swimming && seabed < SEA_SHALLOW && terrainHeight(s.x + s.vx * DT, s.z + s.vz * DT) < seabed) {
     const f = Math.max(0, (seabed - SEA_LIMIT) / (SEA_SHALLOW - SEA_LIMIT));
     s.vx *= f; s.vz *= f;
   }

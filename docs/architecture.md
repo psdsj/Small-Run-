@@ -131,9 +131,14 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 ## 加一个环境
 
-1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`WildId` 加上新名字。各环境的 `x` 要相隔 `SPACING`，中间不能空一格。菜单按钮会自动出现。
-2. `shared/world/nature.ts`：树石分布。目前按“是不是河谷”区分，再加自然环境时需要改这里。
-3. `client/src/env/`：`FOG` 加上雾的浓度；地面材质在 `ground.ts`，树、草、岩石在 `trees.ts`、`grass.ts`、`rocks.ts`。新的自然材质用 `shared.ts` 的 `natural()` 创建，才会有远处的山影、云影和空气感。
+1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`WildId` 加上新名字。各环境的 `x` 要相隔 `SPACING`，中间不能空一格。菜单按钮会自动出现。高度函数复杂的单独放一个文件，例如海岸的 `coast.ts`。
+2. `shared/world/nature.ts`：树石分布。目前按“是不是河谷”区分，海岸只撒礁石、不长树；再加自然环境时需要改这里。
+3. `client/src/env/`：`FOG` 加上雾的浓度；地面材质在 `ground.ts`，哪里算沙、岩石、草在 `surface.ts`，水的颜色和浪在 `water.ts`，树、草、岩石在 `trees.ts`、`grass.ts`、`rocks.ts`。新的自然材质用 `shared.ts` 的 `natural()` 创建，才会有远处的山影、云影和空气感。
+4. 环境里的人造物（码头的小屋、吊桥）另放一个文件，例如 `coast-site.ts`，在 `map.ts` 里并进 `solids`；桥面、地板要标 `ground = 'floor'`。要画成自然风格、不走纯色方块的东西，在 `Solid` 上标 `pass: true`，`world.ts` 就不画它，改由 `env/` 里自己的模块画（例如吊桥在 `client/src/env/bridge.ts`，在 `env/index.ts` 的 `Scenery` 里按环境挂上）；画出来的顶面要和 `Solid` 对齐。
+5. 网格的格子大小决定地形的精度：有窄水道、石梯这类一两米宽的地貌时用 1 米的格子，否则用 2 米。
+6. 写一份 `test/coast.test.ts` 那样的测试，让模拟的玩家把该走通的路走一遍、把不该过去的地方试一遍。
+
+以后各个环境要拼成一整片大世界：新地貌的高度函数和设施都以自己的中心为原点来写，位置只由 `environments` 里的 `x` 决定，不要在别处写死世界坐标。
 
 ## 分支
 

@@ -9,7 +9,7 @@ const step = (a: number, b: number, v: number) => { const t = Math.max(0, Math.m
 
 /** 每平方米一格的地表信息。R 小路，G 草的密度，B 树荫，A 林地 */
 function surveyed(e: Environment) {
-  const { grid } = e, size = grid.half * 2, data = new Uint8Array(size * size * 4), shade = new Float32Array(size * size), wood = new Float32Array(size * size);
+  const coast = e.id === 'coast', { grid } = e, size = grid.half * 2, data = new Uint8Array(size * size * 4), shade = new Float32Array(size * size), wood = new Float32Array(size * size);
   const seen = new Set<object>();
   for (let x = -grid.half; x < grid.half; x += 8) for (let z = -grid.half; z < grid.half; z += 8) for (const s of solidsNear(e.x + x, z)) {
     if (!s.tree || seen.has(s)) continue;
@@ -28,7 +28,7 @@ function surveyed(e: Environment) {
     // 人造物脚下不长草
     let open = 1;
     for (const s of solidsNear(e.x + x, z)) if (!s.tree && !s.sizes && s.y0 < h + 0.5) open = Math.min(open, step(0.35, 1, probe(s, e.x + x, z).dist));
-    const grass = (e.id === 'island' ? step(0.6, 0.95, h) : step(0.75, 1.5, h)) * step(0.85, 0.5, slope) * (1 - path) * open * (1 - 0.65 * wood[k]) * step(100, 60, h) * (0.55 + 0.6 * noise(x / 9, z / 9));
+    const grass = (e.id === 'island' ? step(0.6, 0.95, h) : coast ? step(2.55, 2.85, h) * 0.6 : step(0.75, 1.5, h)) * step(0.85, 0.5, slope) * (1 - path) * open * (1 - 0.65 * wood[k]) * step(100, 60, h) * (0.55 + 0.6 * noise(x / 9, z / 9));
     data.set([path, grass, shade[k], wood[k]].map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255)), k * 4);
   }
   const t = new THREE.DataTexture(data, size, size);
@@ -63,11 +63,11 @@ function mesh(grid: Grid, material: THREE.Material, hole = 0) {
 export interface Ground { group: THREE.Group; survey: THREE.DataTexture; heights: THREE.DataTexture; far: Grid | null }
 
 export function createGround(e: Environment): Ground {
-  const group = new THREE.Group(), survey = surveyed(e), { grid } = e, island = e.id === 'island';
+  const group = new THREE.Group(), survey = surveyed(e), { grid } = e, island = e.id === 'island', coast = e.id === 'coast';
   const heights = new THREE.DataTexture(grid.data, grid.n, grid.n, THREE.RedFormat, THREE.FloatType);
   heights.needsUpdate = true;
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95 });
-  natural(material, { ...surfaceUniforms(), survey: { value: survey }, half_: { value: grid.half }, shoreLayer: { value: island ? 7 : 5 }, shoreTop: { value: island ? 0.55 : 0.95 }, snowLine: { value: e.id === 'mountain' ? 96 : 1000 } }, [
+  natural(material, { ...surfaceUniforms(), survey: { value: survey }, half_: { value: grid.half }, shoreLayer: { value: island || coast ? 7 : 5 }, shoreTop: { value: coast ? 1.05 : island ? 0.55 : 0.95 }, snowLine: { value: e.id === 'mountain' ? 96 : 1000 } }, [
     ['common', 'varying vec3 vUp;'],
     ['begin_vertex', '#include <begin_vertex>\nvAt = position; vUp = normal;'],
   ], [
@@ -120,7 +120,7 @@ void over(inout Surface a, Surface b, float w, float soft) { float k = smoothste
   float snow = smoothstep(-14.0, 16.0, p.y - snowLine + (big - 0.5) * 12.0 + (fbm(p.xz / 90.0) - 0.5) * 90.0) * smoothstep(0.50, 0.70, n.y + s.bump.y * 0.1 + (mid - 0.5) * 0.1 * (1.0 - away) + (fbm(p.xz / 34.0 + p.y / 60.0) - 0.45) * 0.45);
   if (snow > 0.01) { Surface f = varied(SNOW, p.xz, 0.16, px.xz, py.xz); f.color = mix(vec3(0.72, 0.75, 0.80), f.color * 3.6, 0.5); f.bump = f.bump * 0.6 + s.bump * 0.25; over(s, f, snow, 0.35); rough = mix(rough, 0.6, snow); }
   // 水边的地面是湿的
-  float wet = smoothstep(0.32, 0.02, p.y + (mid - 0.5) * 0.12);
+  float wet = smoothstep(${coast ? '0.95' : '0.32'}, ${coast ? '0.35' : '0.02'}, p.y + (mid - 0.5) * 0.12); // 海岸：湿痕到潮水会涨到的高度
   s.color *= 1.0 - 0.5 * wet; rough = mix(rough, 0.35, wet);
   cavity = (0.5 + 0.5 * smoothstep(0.05, 0.6, s.height)) * (1.0 - 0.5 * info.b) * openSky(p);
   bumped = normalize(n + s.bump * 1.1);

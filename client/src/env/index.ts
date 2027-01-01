@@ -10,9 +10,10 @@ import { Shade } from './shade.ts';
 import { createTestPaths } from './test-paths.ts';
 import { createForest } from './trees.ts';
 import { createWater } from './water.ts';
+import { createBridge } from './bridge.ts';
 
 /** 雾的浓度：越大越看不远 */
-export const FOG = { island: 0.0016, mountain: 0.00075, valley: 0.0011, levels: 0.003 };
+export const FOG = { island: 0.0016, mountain: 0.00075, valley: 0.0011, coast: 0.0016, levels: 0.003 };
 
 export interface Backdrop {
   readonly group: THREE.Group;
@@ -44,6 +45,7 @@ class Scenery implements Backdrop {
   private water: ReturnType<typeof createWater>;
   private shade: Shade;
   private forest: ReturnType<typeof createForest>;
+  private bridge: ReturnType<typeof createBridge> | null = null;
 
   constructor(e: Wild, renderer: THREE.WebGLRenderer) {
     const ground = createGround(e);
@@ -54,16 +56,19 @@ class Scenery implements Backdrop {
     this.water = createWater(e, ground, FOG[e.id], () => [this.grass.group]);
     this.group.position.x = e.x;
     this.group.add(ground.group, this.forest.group, createRocks(e), this.grass.group, this.water.mesh);
+    if (e.id === 'coast') this.group.add((this.bridge = createBridge()).group);
     if (DEV_TOOLS && e.id === 'island') this.group.add(createTestPaths());
   }
 
   follow(camera: THREE.Camera, sun: THREE.Vector3) {
     const x = camera.position.x - this.center, { z } = camera.position;
     this.grass.follow(x, z, camera.getWorldDirection(this.ahead)); this.forest.follow(x, z); this.shade.update(sun);
+    this.bridge?.follow(camera, sun);
   }
 
   setQuality(level: number) {
     this.grass.setDensity([0.2, 0.55, 1][level]);
     this.water.setMirror(level > 0);
+    this.bridge?.setQuality(level);
   }
 }

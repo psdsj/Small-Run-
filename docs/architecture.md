@@ -132,12 +132,23 @@ shared/levels/*/layout  →  shared/world/map  →  shared/player  →  shared/l
 
 ## 加一个环境
 
-1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`WildId` 加上新名字。各环境的 `x` 要相隔 `SPACING`，中间不能空一格。菜单按钮会自动出现。高度函数复杂的单独放一个文件，例如海岸的 `coast.ts`。
-2. `shared/world/nature.ts`：树石分布。目前按“是不是河谷”区分，海岸只撒礁石、不长树；再加自然环境时需要改这里。
+1. `shared/world/terrain.ts`：写高度函数，在 `environments` 末尾加一项，`WildId` 加上新名字。各环境的 `x` 之间至少相隔 `SPACING`，某处属于离它最近的那个环境。菜单按钮会自动出现。高度函数复杂的单独放一个文件，例如海岸的 `coast.ts`。
+2. `shared/world/nature.ts`：树石分布。小岛和海岸各有一段，海岸只撒礁石、不长树；新环境在这里加自己的一段，用自己的随机种子，免得已有的树石换位置。
 3. `client/src/env/`：`FOG` 加上雾的浓度；地面材质在 `ground.ts`，哪里算沙、岩石、草在 `surface.ts`，水的颜色和浪在 `water.ts`，树、草、岩石在 `trees.ts`、`grass.ts`、`rocks.ts`。新的自然材质用 `shared.ts` 的 `natural()` 创建，才会有远处的山影、云影和空气感。
 4. 环境里的人造物（码头的小屋、吊桥）另放一个文件，例如 `coast-site.ts`，在 `map.ts` 里并进 `solids`；桥面、地板要标 `ground = 'floor'`。要画成自然风格、不走纯色方块的东西，在 `Solid` 上标 `pass: true`，`world.ts` 就不画它，改由 `env/` 里自己的模块画（例如吊桥在 `client/src/env/bridge.ts`，在 `env/index.ts` 的 `Scenery` 里按环境挂上）；画出来的顶面要和 `Solid` 对齐。
 5. 网格的格子大小决定地形的精度：有窄水道、石梯这类一两米宽的地貌时用 1 米的格子，否则用 2 米。
 6. 写一份 `test/coast.test.ts` 那样的测试，让模拟的玩家把该走通的路走一遍、把不该过去的地方试一遍。
+
+现在有三个环境：小岛、关卡、海岸。原来还有山川（雪山、湖、云杉林）和河谷（河、层状崖壁）两个只用来预览美术的场景，已经删掉，最后一个带着它们的提交是 `724aca0`。它们用过的东西都留着，新场景可以直接用：
+
+| 留下的 | 在哪 | 原来的用法 |
+|---|---|---|
+| 山体、丘陵、山路 | `terrain.ts` 的 `eroded`、`rolling`、`curve`、`carve`，`Environment.path` | 山川的群山、河谷的崖壁；沿 `path` 削出能走的小路，地面画成碎石路，踩上去是 `gravel` |
+| 雪 | `ground.ts` 的 `snowLine`（现在是 1000，等于没有）和 `snow` 贴图 | 山川设为 96：这个高度以上的缓坡积雪 |
+| 流动的水 | `water.ts` 的 `stream`（现在是 0） | 河谷设为 -0.9；水色山川是深 `#123f45`、浅 `#456f6a`，河谷是深 `#1b3a33`、浅 `#5f7358`，浪高 0.09 和 0.2 |
+| 卵石滩 | `ground.ts` 的 `shoreLayer`、`shoreTop` 和 `pebbles` 贴图 | 不是小岛、海岸的环境默认就是它 |
+| 云杉、阔叶树和远处的树林 | `trees.ts`，`fir_a` `fir_b` `broad` | 小岛还在用；远处的替身树林在有远景的环境里自动出现 |
+| 雾 | `env/index.ts` 的 `FOG` | 山川 0.00075，河谷 0.0011，比小岛看得远 |
 
 以后各个环境要拼成一整片大世界：新地貌的高度函数和设施都以自己的中心为原点来写，位置只由 `environments` 里的 `x` 决定，不要在别处写死世界坐标。
 

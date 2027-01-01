@@ -73,10 +73,10 @@ export function createWater(e: Environment & { id: WildId }, ground: Ground, fog
   Object.assign(u, skyUniforms(), { shadeFar: shade.shadeFar, shadeArea: shade.shadeArea });
   u.heights.value = ground.heights;
   u.area.value = new THREE.Vector4(grid.n, grid.cell, grid.half, ground.far ? 1 : 0);
-  u.stream.value = e.id === 'valley' ? -0.9 : 0; u.wave.value = { island: 0.3, mountain: 0.09, valley: 0.2, coast: 0.55 }[e.id];
+  u.wave.value = { island: 0.3, coast: 0.55 }[e.id]; // stream 留着 0：给河用的，水纹会顺着 Z 流
   u.fogDensity.value = fogDensity;
-  u.deep.value = new THREE.Color({ island: '#0f4a5c', mountain: '#123f45', valley: '#1b3a33', coast: '#0c4262' }[e.id]);
-  u.shallow.value = new THREE.Color({ island: '#3f8f92', mountain: '#456f6a', valley: '#5f7358', coast: '#3aa6a8' }[e.id]);
+  u.deep.value = new THREE.Color({ island: '#0f4a5c', coast: '#0c4262' }[e.id]);
+  u.shallow.value = new THREE.Color({ island: '#3f8f92', coast: '#3aa6a8' }[e.id]);
   material.transparent = true; material.depthWrite = false;
   mesh.rotation.x = -Math.PI / 2; mesh.position.y = WATER;
   const reflect = mesh.onBeforeRender;

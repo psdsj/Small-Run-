@@ -32,7 +32,7 @@ export function terrainSurface(x: number, z: number): Surface {
   if (pathDistance(e, lx, z) + noise(lx / 2.5, z / 2.5) - 0.5 < 1.3) return 'gravel'; // 踩出来的路：土里嵌着碎石
   const up = 1 / Math.hypot((grid.at(lx + 1, z) - grid.at(lx - 1, z)) / 2, 1, (grid.at(lx, z + 1) - grid.at(lx, z - 1)) / 2);
   if (up < 0.73) return 'rock';
-  // 水边：小岛是沙滩，山川和河谷是卵石滩
+  // 水边：小岛是沙滩，别的环境默认是卵石滩
   // 海岸：沙滩，礁石顶上和崖顶是岩石
   if (e.id === 'coast') {
     if (h < 1.0) return 'sand';

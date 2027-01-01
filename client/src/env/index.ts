@@ -13,7 +13,7 @@ import { createWater } from './water.ts';
 import { createBridge } from './bridge.ts';
 
 /** 雾的浓度：越大越看不远 */
-export const FOG = { island: 0.0016, mountain: 0.00075, valley: 0.0011, coast: 0.0016, levels: 0.003 };
+export const FOG = { island: 0.0016, coast: 0.0016, levels: 0.003 };
 
 export interface Backdrop {
   readonly group: THREE.Group;

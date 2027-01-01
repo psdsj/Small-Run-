@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { surfaceAt, treesNear } from '../client/src/env/surface.ts';
-import { levelSite, environments, GROUND, riverX, SPACING, terrainHeight } from '../shared/world/terrain.ts';
+import { levelSite, GROUND, terrainHeight } from '../shared/world/terrain.ts';
 import { solids } from '../shared/world/map.ts';
 import { DEV_TOOLS } from '../shared/flags.ts';
 import { testPaths } from '../shared/world/test-paths.ts';
@@ -21,9 +21,6 @@ test('自然地面按画出来的样子分', () => {
   const shore = new Set<unknown>();
   for (let x = 56; x < 90; x += 0.5) shore.add(on(x, 0));
   assert.ok(shore.has('sand') && shore.has('water'), `小岛往海里走要经过沙滩和水：${[...shore]}`);
-  const valley = environments.find((e) => e.id === 'valley')!;
-  assert.equal(on(valley.x + riverX(116) + 20, 116), 'gravel', '河谷的小路');
-  assert.equal(valley.x, SPACING * 2);
 });
 
 test('树下是落叶，岩石顶上是岩石', () => {

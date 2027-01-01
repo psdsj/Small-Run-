@@ -67,7 +67,7 @@ export function createGround(e: Environment): Ground {
   const heights = new THREE.DataTexture(grid.data, grid.n, grid.n, THREE.RedFormat, THREE.FloatType);
   heights.needsUpdate = true;
   const material = new THREE.MeshStandardMaterial({ roughness: 0.95 });
-  natural(material, { ...surfaceUniforms(), survey: { value: survey }, half_: { value: grid.half }, shoreLayer: { value: island || coast ? 7 : 5 }, shoreTop: { value: coast ? 1.05 : island ? 0.55 : 0.95 }, snowLine: { value: e.id === 'mountain' ? 96 : 1000 } }, [
+  natural(material, { ...surfaceUniforms(), survey: { value: survey }, half_: { value: grid.half }, shoreLayer: { value: island || coast ? 7 : 5 }, shoreTop: { value: coast ? 1.05 : island ? 0.55 : 0.95 }, snowLine: { value: 1000 } }, [
     ['common', 'varying vec3 vUp;'],
     ['begin_vertex', '#include <begin_vertex>\nvAt = position; vUp = normal;'],
   ], [

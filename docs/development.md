@@ -12,7 +12,7 @@ npm run build && npm start   # 生产：单进程、单端口（PORT 环境变�
 PARTY=3 npm run dev    # 关卡用 3 人的规格；可取 2（默认）、3、4（4 人及以上）。PowerShell 先执行 $env:PARTY=3
 npm test               # 模拟 + 服务器测试
 npm run test:browser   # 用真实 Chrome 页面联机，截图在 test/shots
-node test/browser-scenery.ts   # 只给各环境拍照，可加 mountain 或 valley 只拍一个
+node test/browser-scenery.ts   # 只给各环境拍照，可加 island 或 levels 只拍一个
 ```
 
 ## 端口报错 `listen EACCES`

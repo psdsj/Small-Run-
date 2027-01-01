@@ -64,6 +64,7 @@ function eroded(x: number, z: number, octaves = 8) {
   }
   return sum;
 }
+// eroded、rolling 和下面的 curve、carve 现在没有环境在用：它们是做山、丘陵和山路的工具，原来的山川、河谷用过，留给以后的自然场景。
 const rolling = (x: number, z: number) => noise(x / 34, z / 34) + 0.4 * noise(x / 13 + 7, z / 13) + 0.12 * noise(x / 5, z / 5 + 3) - 0.76;
 
 // ---------- 小路 ----------
@@ -109,53 +110,12 @@ function islandHeight(x: number, z: number) {
   return inland + (-5 - inland) * smooth(58, 84, r);
 }
 
-// ---------- 山川：群山环抱的湖与草甸，一条小路通往观景台 ----------
-const LAKE = { x: -14, z: -22 };
-const MOUNTAIN_PATH = curve([[4, 98, 3], [26, 82, 3.2], [52, 66, 5], [76, 44, 10], [92, 16, 17], [94, -14, 24], [106, -38, 31], [98, -58, 36], [86, -64, 37]]);
-function mountainHeight(x: number, z: number) {
-  const r = Math.hypot(x, z), a = Math.atan2(x, -z); // 0 = 正北，也就是进来时面对的方向
-  const lakeR = Math.hypot((x - LAKE.x) / 1.25, z - LAKE.z) + (noise(x / 22 + 40, z / 22) - 0.5) * 26;
-  let h = 2.6 + rolling(x, z) * 3.4 * smooth(30, 70, lakeR);
-  const facing = 0.62 + 0.38 * Math.cos(a * 0.9);
-  const wall = smooth(62, 330, r + (noise(x / 60 + 3, z / 60) - 0.5) * 60);
-  h += wall * facing * (40 + 760 * eroded(x / 560 + 3.7, z / 560 + 1.2));
-  // 尖锐的山脊线
-  const crest = (s: number, o: number) => 1 - Math.abs(2 * noise(x / s + o, z / s - o) - 1);
-  h += wall * (34 * crest(95, 4) + 15 * crest(41, 11) + 7 * crest(19, 23) - 24) * smooth(0.1, 0.6, wall);
-  h += smooth(70, 150, r) * 16 * eroded(x / 70, z / 70 + 5, 5);
-  h = carve(h, MOUNTAIN_PATH, x, z);
-  return mix(-3.2, h, smooth(24, 46, lakeR)); // 湖盆
-}
-
-// ---------- 河谷：蜿蜒的河，两岸砾石滩、草地，再外面是层状的崖壁 ----------
-export const riverX = (z: number) => 24 * Math.sin(z * 0.021) + 9 * Math.sin(z * 0.047 + 1);
-/** 可以蹚水过河的浅滩 */
-const FORD = 58;
-export const STONES = -14; // 踏脚石过河的位置
-const VALLEY_PATH = curve(([[20, 116, 2.4], [19, 92, 2.4], [17, 62, 2.1], [17, 34, 2.4], [20, 8, 4], [32, -12, 9], [44, -34, 15], [52, -58, 21], [56, -78, 26], [50, -86, 27]] as Point[]).map(([off, z, y]) => [riverX(z) + off, z, y]));
-function valleyHeight(x: number, z: number) {
-  const slope = 24 * 0.021 * Math.cos(z * 0.021) + 9 * 0.047 * Math.cos(z * 0.047 + 1);
-  const side = (x - riverX(z)) / Math.hypot(1, slope), d = Math.abs(side) + (noise(x / 9 + 11, z / 9) - 0.5) * 3;
-  const bank = 0.5 + 0.5 * Math.sin(z * 0.03 + (side > 0 ? 0 : 2.5)); // 一侧是宽滩，另一侧是陡岸
-  const bed = mix(-1.9, -0.45, smooth(12, 3, Math.abs(z - FORD)));
-  let h = mix(bed, 0.55, smooth(5.5, 10.5, d));
-  h += (1.7 + rolling(x, z) * 2.6) * smooth(10, mix(16, 30, bank), d);
-  const w = d + (noise(x / 45, z / 45 + 9) - 0.5) * 34;
-  const rise = smooth(34, 150, w) * 92 + smooth(120, 520, w) * 150;
-  const rough = eroded(x / 150 + 8.1, z / 150, 7);
-  let wall = rise * (0.45 + 1.25 * rough);
-  const layer = 17, k = wall / layer + noise(x / 40, z / 40 + 20) * 1.6, f = k - Math.floor(k); // 层状岩石：缓坡与陡崖交替
-  const banded = smooth(0.35, 0.65, noise(x / 55 + 9, z / 70)); // 有的坡段是岩层，有的是草坡
-  wall += (smooth(0.45, 0.95, f) - f) * layer * 0.75 * banded * smooth(3, 14, wall);
-  return carve(h + wall, VALLEY_PATH, x, z);
-}
-
 // ---------- 关卡场地：一块平地，见 shared/levels/sites.ts ----------
 const flatHeight = () => GROUND;
 const FLAT_HALF = Math.max(96, Math.ceil(ROW / 4) * 2 + 40);
 
 /** 有自然景物的环境 */
-export type WildId = 'island' | 'mountain' | 'valley' | 'coast';
+export type WildId = 'island' | 'coast';
 export interface Environment {
   id: WildId | 'levels';
   name: string; about: string;
@@ -166,18 +126,19 @@ export interface Environment {
   edge: number;              // 走到离中心这么远（方形）为止
   spawn: { x: number; z: number; yaw: number };
 }
-/** 相邻环境中心的间隔 */
+/** 环境中心之间至少隔这么远 */
 export const SPACING = 2048;
 export const environments: Environment[] = [
   { id: 'island', name: '小岛', about: '广场、染色棚和关卡大厅', x: 0, height: islandHeight, grid: new Grid(96, 2, islandHeight), path: [], edge: Infinity, spawn: { x: 0, z: 0, yaw: 0 } },
-  { id: 'mountain', name: '山川', about: '雪山、湖泊和云杉林', x: SPACING, height: mountainHeight, grid: new Grid(160, 2, mountainHeight), path: MOUNTAIN_PATH, edge: 136, spawn: { x: 4, z: 96, yaw: 0.12 } },
-  { id: 'valley', name: '河谷', about: '蜿蜒的河与层状崖壁', x: SPACING * 2, height: valleyHeight, grid: new Grid(160, 2, valleyHeight), path: VALLEY_PATH, edge: 136, spawn: { x: riverX(108) + 19, z: 108, yaw: 0.1 } },
   { id: 'levels', name: '关卡', about: '全部关卡排成一排', x: -SPACING, height: flatHeight, grid: new Grid(FLAT_HALF, 2, flatHeight), path: [], edge: FLAT_HALF - 8, spawn: { x: 0, z: -12, yaw: Math.PI } },
   { id: 'coast', name: '海岸', about: '码头、吊桥、礁石湾和崖壁', x: SPACING * 3, height: coastHeight, grid: new Grid(96, 1, coastHeight), path: [], edge: 88, spawn: { x: 0, z: -5, yaw: 0 } },
 ];
 /** 某处属于哪个环境 */
-export const environmentAt = (x: number) => westToEast[Math.max(0, Math.min(westToEast.length - 1, Math.round((x - westToEast[0].x) / SPACING)))];
-const westToEast = environments.toSorted((a, b) => a.x - b.x);
+export function environmentAt(x: number) {
+  let best = environments[0];
+  for (const e of environments) if (Math.abs(x - e.x) < Math.abs(x - best.x)) best = e;
+  return best;
+}
 /** 一关的场地原点：正门那面墙的中点，关卡向 +Z 伸展。各关的坐标都从这里算起，以后要搬到别的地方只改这里 */
 export const levelSite = (id: LevelId) => ({ x: environments.find((e) => e.id === 'levels')!.x + levelOffset(id), z: 0 });
 

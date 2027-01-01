@@ -7,7 +7,7 @@ import type { AllValues, PanelId } from './panels.ts';
 import { Btn, type Command, type PlayerState } from './player/sim.ts';
 import type { Look } from './world/dyes.ts';
 
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz

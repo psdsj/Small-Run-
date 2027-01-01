@@ -163,15 +163,15 @@ export function createForest(e: Environment, { far }: Ground, renderer: THREE.We
     loaded = true;
     if (!far) return;
     // 能走的范围之外的树林，只有替身
-    const r = random(e.x + 9), lists: THREE.Matrix4[][] = kinds.map(() => []), valley = e.id === 'valley';
+    const r = random(e.x + 9), lists: THREE.Matrix4[][] = kinds.map(() => []);
     for (let i = 0; i < 42000; i++) {
       const a = r() * Math.PI * 2, d = 150 + r() ** 1.4 * 700, x = Math.cos(a) * d, z = Math.sin(a) * d, size = r(), k = r();
       const reach = Math.max(Math.abs(x), Math.abs(z));
       if (reach < e.grid.half - 6) continue;
       const y = reach < e.grid.half ? e.grid.at(x, z) : far.at(x, z), slope = Math.hypot(far.at(x + 6, z) - far.at(x - 6, z), far.at(x, z + 6) - far.at(x, z - 6)) / 12;
-      if (y < 1.5 || slope > 0.95 || k > 1.15 - y / (valley ? 210 : 105)) continue; // 越高越稀，直到林线
-      const h = 7 + size * 8, broad = valley && y < 30 && k < 0.4;
-      lists[broad ? fir.length : i % fir.length].push(place(x, y - 0.4, z, r() * 3, h * (0.85 + k * 0.3), broad ? h * 0.7 : h));
+      if (y < 1.5 || slope > 0.95 || k > 1.15 - y / 105) continue; // 越高越稀，直到林线
+      const h = 7 + size * 8;
+      lists[i % fir.length].push(place(x, y - 0.4, z, r() * 3, h * (0.85 + k * 0.3), h)); // 都是云杉；要混进阔叶树，放进 lists[fir.length]，高度乘 0.7
     }
     lists.forEach((list, i) => { if (list.length) scatter(group, cross, materials[i], list, 260, false); });
   });

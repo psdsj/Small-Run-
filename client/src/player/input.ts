@@ -33,6 +33,8 @@ export class Input {
   onChat = () => {};
   onMute = () => {};
   onBots = () => {};
+  /** 飞行中（仅 DEV_TOOLS）：按 F 切换，按键里带上 Btn.Fly，怎么飞由 sim.ts 决定 */
+  flying = false;
   private locked = false; private padActive = false;
   // 按住左 Alt 临时放出鼠标（仅 DEV_TOOLS）。cursor 直到鼠标重新锁定才变回 false，期间照常走动、不弹菜单
   private cursor = false; private altHeld = false;
@@ -107,7 +109,7 @@ export class Input {
   private press(code: string) {
     const action = this.actions.get(code);
     this.keys.add(code);
-    if (!action) { if (code === 'KeyB') this.onBots(); return; } // 测试功能的键，被玩家占用时让给玩家
+    if (!action) { if (code === 'KeyB') this.onBots(); if (DEV_TOOLS && code === 'KeyF') this.flying = !this.flying; return; } // 测试功能的键，被玩家占用时让给玩家
     this.tapped |= BUTTONS[action] ?? 0;
     if (action === 'run') this.sprint = true;
     if (action === 'sit') this.sit = !this.sit;
@@ -156,7 +158,7 @@ export class Input {
   }
 
   stop() {
-    this.enabled = this.padActive = this.cursor = this.altHeld = false;
+    this.enabled = this.padActive = this.cursor = this.altHeld = this.flying = false;
     this.release();
     if (document.pointerLockElement) document.exitPointerLock();
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -210,6 +212,7 @@ export class Input {
     this.sprint = !!moving && (this.sprint || !!on('run')); // 先按住奔跑键再走也算
     if (this.sprint) buttons |= Btn.Run;
     if (this.sit) buttons |= Btn.Sit;
+    if (this.flying) buttons |= Btn.Fly;
     return { buttons, mx, mz, yaw: this.yaw, pitch: this.pitch };
   }
 

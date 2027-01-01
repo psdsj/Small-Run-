@@ -34,7 +34,7 @@ export function createDevTools() {
   $('hud').append(debug);
   $('leave').before(bots);
   const table = document.querySelector<HTMLTableElement>('#pause table')!;
-  for (const texts of [['放入 / 移走模拟玩家', 'B', ''], ['呼出光标', '按住左 Alt', '']]) { const row = table.insertRow(); for (const text of texts) row.insertCell().textContent = text; }
+  for (const texts of [['放入 / 移走模拟玩家', 'B', ''], ['飞行 / 落地', 'F', ''],['呼出光标', '按住左 Alt', '']]) { const row = table.insertRow(); for (const text of texts) row.insertCell().textContent = text; }
   return {
     tuning, gm, balance, lights, volumes, sounds, debug, bots,
     /** 开或关调参面板，返回是否开着。canTune：服务器允许调关卡参数，否则不显示那一页 */

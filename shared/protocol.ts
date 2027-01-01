@@ -2,11 +2,12 @@
 import type { BalanceClientMsg, BalanceServerMsg } from './levels/balance/messages.ts';
 import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
 import type { MazeClientMsg, MazeServerMsg } from './levels/maze/messages.ts';
+import { DEV_TOOLS } from './flags.ts';
 import type { AllValues, PanelId } from './panels.ts';
-import type { Command, PlayerState } from './player/sim.ts';
+import { Btn, type Command, type PlayerState } from './player/sim.ts';
 import type { Look } from './world/dyes.ts';
 
-export const PROTOCOL_VERSION = 19;
+export const PROTOCOL_VERSION = 20;
 export const MAX_PLAYERS = 12;
 export const MAX_CHAT = 100;
 export const SNAPSHOT_EVERY = 2; // 每 2 个模拟 tick 发一次快照 = 30Hz
@@ -62,5 +63,6 @@ export function unpackCommand(w: unknown): Command | null {
   if (!Array.isArray(w) || w.length !== 6 || !w.every(Number.isFinite)) return null;
   const [seq, buttons, mx, mz, yaw, pitch] = w as WireCommand;
   const clamp = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-  return { seq, buttons: buttons & 0xff, mx: clamp(mx, 1), mz: clamp(mz, 1), yaw, pitch: clamp(pitch, 1.55) };
+  // 飞行现在是测试功能；以后开放给玩家，去掉这里的判断和 input.ts 里的那一处
+  return { seq, buttons: buttons & (DEV_TOOLS ? 0xff | Btn.Fly : 0xff), mx: clamp(mx, 1), mz: clamp(mz, 1), yaw, pitch: clamp(pitch, 1.55) };
 }

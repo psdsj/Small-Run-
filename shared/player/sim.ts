@@ -24,6 +24,7 @@ export const DAZE_TIME = 2.75;        // [原版] 摔落超过 4m 会晕坐 2.75
 const SEA_SHALLOW = -4, SEA_LIMIT = -5;       // [原版] 海床深 4m 起游不动，5m 处为边界
 const GROUND_ACCEL = 24, AIR_ACCEL = 14;
 const MAX_FALL = 30;
+const FLY_SPEED = 10, FLY_FAST = 30;         // 飞行，按住奔跑键用后一个
 const FLOAT_DEPTH = 0.95;      // 游泳时脚底在水面下多深
 const STEP = 0.3;              // 可直接迈上的高度
 const RAIL_STEP = 0.05;        // 护栏不算台阶，只留一点余量，站在上面随板升高时不会陷进去
@@ -54,6 +55,7 @@ export const Btn = {
   RaiseL: 32,
   Drop: 64,     // 伸右手：指向；手里有东西时松开/投掷
   RaiseR: 128,
+  Fly: 256,     // 飞行中（按 F 切换，按键里一直带着）。现在只有 DEV_TOOLS 时服务器才认，见 protocol.ts 的 unpackCommand
 } as const;
 
 export interface Command { seq: number; buttons: number; mx: number; mz: number; yaw: number; pitch: number }
@@ -223,7 +225,7 @@ function steepAt(x: number, z: number) {
 export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Body>, props: readonly PropCollider[] = []) {
   s.daze = Math.max(0, s.daze - DT);
   if (s.daze) cmd = { ...cmd, mx: 0, mz: 0, buttons: Btn.Sit };
-  const has = (b: number) => (cmd.buttons & b) !== 0, swimming = isSwimming(s);
+  const has = (b: number) => (cmd.buttons & b) !== 0, swimming = isSwimming(s), fly = has(Btn.Fly);
 
   const up = s.holding && has(Btn.RaiseL | Btn.RaiseR) ? 1 : 0;
   const lift = s.lift, stuck = loadHit(s, cmd.yaw, others).depth;
@@ -245,7 +247,7 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
   // 姿态
   const moving = cmd.mx !== 0 || cmd.mz !== 0;
   const sit = has(Btn.Sit) && !moving;
-  const target = swimming ? STAND_H : sit ? SIT_H : has(Btn.Crouch) ? CROUCH_H : STAND_H;
+  const target = swimming || fly ? STAND_H : sit ? SIT_H : has(Btn.Crouch) ? CROUCH_H : STAND_H;
   if (target < s.h) s.h = Math.max(target, s.h - STANCE_RATE * DT);
   else if (target > s.h) s.h = Math.max(s.h, Math.min(target, s.h + STANCE_RATE * DT, ceiling(s) - s.y, s.h + loadHeadroom(s, cmd.yaw, others)));
 
@@ -269,15 +271,18 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
   if (len < 1) len = 1;
   const mx = cmd.mx / len, mz = cmd.mz / len;
   const run = has(Btn.Run), low = s.h < STAND_H - 0.18;
-  const speed = swimming ? SWIM_SPEED : low ? (run ? CROUCH_RUN : CROUCH_WALK) : run ? RUN : WALK;
+  const speed = fly ? (run ? FLY_FAST : FLY_SPEED) : swimming ? SWIM_SPEED : low ? (run ? CROUCH_RUN : CROUCH_WALK) : run ? RUN : WALK;
   const sin = Math.sin(cmd.yaw), cos = Math.cos(cmd.yaw);
-  const ax = (mx * cos - mz * sin) * speed - s.vx, az = (-mx * sin - mz * cos) * speed - s.vz;
-  const dv = Math.hypot(ax, az), maxDv = (s.grounded ? GROUND_ACCEL : AIR_ACCEL) * DT;
+  // 飞行：前后沿视线方向，跳是升、蹲是降，松开就悬停。墙、地面和天花板照样挡人
+  const ahead = fly ? Math.cos(cmd.pitch) : 1;
+  if (fly) s.vy = (mz * Math.sin(cmd.pitch) + (has(Btn.Jump) ? 1 : 0) - (has(Btn.Crouch) ? 1 : 0)) * speed;
+  const ax = (mx * cos - mz * sin * ahead) * speed - s.vx, az = (-mx * sin - mz * cos * ahead) * speed - s.vz;
+  const dv = Math.hypot(ax, az), maxDv = fly ? Infinity : (s.grounded ? GROUND_ACCEL : AIR_ACCEL) * DT; // 飞行不带惯性，升降也是，松手就停
   const k = dv > maxDv ? maxDv / dv : 1;
   s.vx += ax * k; s.vz += az * k;
 
   // 跳跃（带土狼时间与输入缓冲）
-  const jump = has(Btn.Jump);
+  const jump = has(Btn.Jump) && !fly;
   s.jumpBuf = jump && !s.jumpHeld ? JUMP_BUFFER : Math.max(0, s.jumpBuf - DT);
   s.jumpHeld = jump;
   const sliding = s.grounded && !s.ride && s.y - terrainHeight(s.x, s.z) < 0.02 ? steepAt(s.x, s.z) : null; // 站在陡坡上：起不了跳
@@ -288,7 +293,7 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
 
   // 海床越深越游不出去。只在浮在水里时算：站在深水上方的吊桥或码头上，脚下不是海床，照样能走
   const seabed = terrainHeight(s.x, s.z);
-  if (swimming && seabed < SEA_SHALLOW && terrainHeight(s.x + s.vx * DT, s.z + s.vz * DT) < seabed) {
+  if (swimming && !fly && seabed < SEA_SHALLOW && terrainHeight(s.x + s.vx * DT, s.z + s.vz * DT) < seabed) {
     const f = Math.max(0, (seabed - SEA_LIMIT) / (SEA_SHALLOW - SEA_LIMIT));
     s.vx *= f; s.vz *= f;
   }
@@ -343,7 +348,8 @@ export function stepPlayer(s: PlayerState, cmd: Command, others: Map<number, Bod
 
   // 垂直方向
   const wasGrounded = s.grounded, prevY = s.y;
-  s.vy = Math.max(-MAX_FALL, s.vy - GRAVITY * DT);
+  if (fly) s.airTop = prevY; // 飞着落地不算摔；半空中停飞，从那里算起
+  else s.vy = Math.max(-MAX_FALL, s.vy - GRAVITY * DT);
   let y = prevY + s.vy * DT;
   if (s.vy > 0) {
     const top = Math.min(ceiling(s) - s.h, s.y + loadHeadroom(s, cmd.yaw, others));

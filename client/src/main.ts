@@ -11,6 +11,7 @@ import { MAX_CHAT, type RosterEntry, type ServerMsg } from '../../shared/protoco
 import { ballAt, useBrush } from '../../shared/player/paint.ts';
 import { dyeOf, type Look } from '../../shared/world/dyes.ts';
 import { DEV_TOOLS } from '../../shared/flags.ts';
+import { copyImage, createAlbum, printPhoto, savePhoto } from './album.ts';
 import { createDevTools } from './dev-tools.ts';
 import { log, logError, logWarning } from './log.ts';
 import { createLogPanel } from './log-panel.ts';
@@ -29,7 +30,7 @@ import { Turnstiles } from './world/turnstile.ts';
 import { Input } from './player/input.ts';
 import { createSettings } from './settings.ts';
 import { createSoundPanel } from './sound-preview.ts';
-import { paintSound, previews } from './world/sounds.ts';
+import { paintSound, previews, shutterSound } from './world/sounds.ts';
 import { hearSteps, stepPreviews } from './world/steps.ts';
 import { createVolumePanel } from './world/volume-tuning.ts';
 import { setUsualVolumes } from './world/volumes.ts';
@@ -106,8 +107,12 @@ let tunable = false, entering = false; // entering：刚连上，还没收到门
 let invite: string | null = null, fresh = false, ice: unknown[] = [];
 const avatars = new Map<number, { avatar: Avatar; key: string }>();
 
-const input = new Input(canvas, (active) => { settings.close(); $('pause').hidden = active || !session; });
-const settings = createSettings(input);
+const input = new Input(canvas, (active) => {
+  settings.close(); album.close(active);
+  $('pause').hidden = active || !session;
+  if (!active && session) void album.refresh(); // 菜单上要堆出最新的几张相片
+});
+const settings = createSettings(input), album = createAlbum();
 input.onMute = () => voice.toggleMute();
 const hasBots = () => roster.some((p) => p.bot);
 function toggleBots() {
@@ -124,6 +129,20 @@ function setView(third: boolean, orbit: boolean) {
 input.onToggleView = () => setView(!thirdPerson, false);
 input.onToggleOrbit = () => setView(true, !input.orbit);
 input.onZoom = (steps) => { zoom = Math.max(1.2, Math.min(8, zoom * 1.15 ** steps)); };
+
+// ---------- 截图：只拍画面、不带界面，印成带白边的相片，存进相册并复制到剪贴板 ----------
+// 画布的内容只在刚画完的那一刻读得到，所以由主循环在画完后取图；
+// 剪贴板却要在按键的当下调用，于是先把"还没取到的图"交给它，等取到了浏览器再写进去。
+let shot: ((image: Blob | null) => void) | null = null;
+input.onPhoto = () => {
+  if (shot || !session || !world.ready) return;
+  const image = new Promise<Blob>((resolve, reject) => { shot = (b) => (b ? resolve(b) : reject(new Error('画面读不出来'))); });
+  copyImage(image).then(() => log('截图已复制到剪贴板'), (e: Error) => logWarning(`截图没能复制到剪贴板：${e.message}`));
+  image.then(savePhoto).then(() => log('截图已存进相册'), (e: Error) => logError(`截图没能存进相册：${e.message}`));
+  voice.playHere(shutterSound(), 0.5);
+  const flash = $('flash');
+  flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on'); // 连拍时动画要从头再来
+};
 
 // ---------- 前往其他环境 ----------
 let here: Environment | null = null;
@@ -207,7 +226,7 @@ function toLobby(error = '') {
   props.update(new Map(), false, 0);
   voice.stop();
   input.stop();
-  settings.close();
+  settings.close(); album.close(true);
   setView(false, false);
   $('hud').hidden = $('pause').hidden = true;
   if (DEV_TOOLS) dev!.close();
@@ -258,6 +277,7 @@ function onMessage(msg: ServerMsg) {
       input.enabled = true;
       $('lobby').hidden = true;
       $('hud').hidden = $('pause').hidden = false;
+      void album.refresh(); // 浏览器不让锁鼠标时会停在菜单上
       input.lock();
     }
   } else if (msg.t === 'roster') {
@@ -482,6 +502,7 @@ renderer.setAnimationLoop((now) => { // 用浏览器给的帧时刻；回调实�
       + `预测修正 ${session.correction.toFixed(4)} m（最大 ${session.maxCorrection.toFixed(4)}）`;
   }
   if (world.ready) post.render(scene, camera); else renderer.clear(); // 着色器还在编译，先露出一片天色
+  if (shot) { const take = shot; shot = null; printPhoto(canvas).toBlob(take); }
 });
 
 // 供自动化测试读取

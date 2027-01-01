@@ -9,6 +9,14 @@
 </head>
 <body>
   <canvas id="view"></canvas>
+  <!-- 蜡笔的笔触：边缘抖一抖，中间露出纸的颗粒。菜单里鼠标移到按钮上时用 -->
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="crayon" x="-5%" y="-60%" width="110%" height="220%">
+    <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="2" result="wobble"/>
+    <feDisplacementMap in="SourceGraphic" in2="wobble" scale="9" result="rough"/>
+    <feTurbulence type="fractalNoise" baseFrequency=".85 .5" numOctaves="2" seed="5"/>
+    <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.55" result="grain"/>
+    <feComposite in="rough" in2="grain" operator="in"/>
+  </filter></svg>
 
   <div id="hud" hidden>
     <div id="crosshair"></div>
@@ -37,6 +45,7 @@
     </div>
     <div id="stats"></div>
     <div id="windup" hidden></div>
+    <div id="flash"></div>
     <div id="said" hidden></div>
     <input id="chat" autocomplete="off" aria-label="文字聊天" hidden>
   </div>
@@ -56,9 +65,23 @@
   </div>
 
   <div id="pause" class="overlay" hidden>
-    <div class="panel" id="menu">
-      <button id="resume" type="button" class="primary">点击继续</button>
-      <div id="places" role="group" aria-label="前往"></div>
+    <div id="menu">
+      <!-- 左边只有导航；操作说明、设置各占一页。右边是随手堆着的最新几张相片 -->
+      <nav id="nav" aria-label="菜单">
+        <button id="resume" type="button">继续</button>
+        <div id="places" role="group" aria-label="前往"></div>
+        <button id="open-controls" type="button">操作</button>
+        <button id="open-settings" type="button">设置</button>
+        <button id="quality" type="button"></button>
+        <button id="leave" type="button">离开房间</button>
+        <p class="note" id="mic-note" hidden></p>
+      </nav>
+      <div id="album-cover">
+        <div id="recent"></div>
+      </div>
+    </div>
+    <div class="panel" id="controls" role="group" aria-label="操作" hidden>
+      <button id="controls-back" type="button" class="icon" aria-label="返回" title="返回"><svg viewBox="0 0 24 24"><path d="M10 5l-7 7 7 7M3 12h18"/></svg></button>
       <table>
         <tr><th></th><th>键鼠</th><th>手柄</th></tr>
         <tr><td>移动</td><td><span data-keys="forward left back right"></span></td><td>左摇杆</td></tr>
@@ -73,17 +96,35 @@
         <tr><td>环绕预览人物动作</td><td><span data-keys="orbit"></span></td><td>十字键下</td></tr>
         <tr><td>麦克风开关</td><td><span data-keys="mute"></span></td><td>Y / △</td></tr>
         <tr><td>文字聊天</td><td><span data-keys="chat"></span></td><td>View / 触摸板</td></tr>
+        <tr><td>拍照（存进相册，并复制）</td><td><span data-keys="photo"></span></td><td></td></tr>
         <tr><td>菜单</td><td>Esc</td><td>Start</td></tr>
       </table>
       <p class="note">球和队友都能抓，别人手里的也能抢。轻点 <span data-keys="drop"></span> 是放下，长按再松开是踢出去；先按 <span data-keys="raiseL"></span> 或 <span data-keys="raiseR"></span> 举过头顶，长按就变成抛投。举手按住 2 秒会锁定，再按一次放下。被抱着时按跳跃挣脱。</p>
-      <p class="note" id="mic-note" hidden></p>
       <p class="note" id="edge-note" hidden>按住右键拖动触发了 Edge 鼠标手势？网页无法关闭它，请在 Edge 设置 → 外观里关闭“鼠标手势”，或把本站加入它的阻止列表。</p>
-      <button id="open-settings" type="button">设置</button>
-      <button id="quality" type="button"></button>
-      <button id="leave" type="button">离开房间</button>
+    </div>
+    <div id="album" role="group" aria-label="相册" hidden>
+      <button id="album-back" type="button" class="icon" aria-label="返回" title="返回"><svg viewBox="0 0 24 24"><path d="M10 5l-7 7 7 7M3 12h18"/></svg></button>
+      <div id="album-list" hidden>
+        <div class="row"><p class="note">最多保存最近的 100 张相片。</p>
+          <button id="photos-clear" type="button" class="icon danger" aria-label="删除全部相片" title="删除全部相片"><svg viewBox="0 0 40 24"><path d="M2 8h11v9H2zM5 5h11v9M8 2h11v9"/><path d="M24 7h14M29 7V4h4v3M26 7l1 14h8l1-14M30 11v6M33 11v6"/></svg></button>
+        </div>
+        <div id="photos"></div>
+      </div>
+      <div id="photo" hidden>
+        <!-- 放大的相片在中间；上一张、下一张一样大，压在它底下往两侧错开、略微虚化，点一下就和当前这张互换位置 -->
+        <div id="photo-stage">
+          <button id="photo-prev" class="beside prev" type="button" aria-label="上一张"><img alt=""></button>
+          <button id="photo-next" class="beside next" type="button" aria-label="下一张"><img alt=""></button>
+          <img id="photo-now" alt="放大的相片">
+        </div>
+        <div>
+          <button id="photo-save" type="button" class="icon" aria-label="保存到本机" title="保存到本机"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 17v4h16v-4"/></svg></button>
+          <button id="photo-delete" type="button" class="icon danger" aria-label="删除这张相片" title="删除这张相片"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>
+        </div>
+      </div>
     </div>
     <div class="panel" id="settings" role="group" aria-label="设置" hidden>
-      <button id="settings-back" type="button" class="primary">返回</button>
+      <button id="settings-back" type="button" class="icon" aria-label="返回" title="返回"><svg viewBox="0 0 24 24"><path d="M10 5l-7 7 7 7M3 12h18"/></svg></button>
       <label><span class="row">视角灵敏度<output id="sensitivity-value" for="sensitivity"></output></span><input id="sensitivity" type="range" min="0.1" max="3" step="0.05"></label>
       <div id="bindings" role="group" aria-label="键位"></div>
       <p class="note">点一个键位，再按下新的键或鼠标键；要用鼠标左键就再点它一次，按 Esc 取消。新键已有用途时，两个键位会对调。</p>

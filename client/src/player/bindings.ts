@@ -16,6 +16,7 @@ export const ACTIONS = {
   orbit: { name: '环绕预览人物动作', keys: ['KeyR'] },
   mute: { name: '麦克风开关', keys: ['KeyV'] },
   chat: { name: '文字聊天', keys: ['Enter'] },
+  photo: { name: '截图', keys: ['KeyP'] },
 } satisfies Record<string, { name: string; keys: string[] }>;
 
 export type Action = keyof typeof ACTIONS;

@@ -2,10 +2,16 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; overflow: hidden; background: #a9d6e5; }
+/* 整个页面都不让选中内容：否则连点、拖动时浏览器会把文字和图片涂成蓝色，图片还会被拖出一个半透明的影子。
+   输入框要照常能选能改；日志面板留着，方便复制报错 */
+body { user-select: none; -webkit-user-select: none; }
+img { -webkit-user-drag: none; }
+input, #log-panel ol { user-select: text; -webkit-user-select: text; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
-#pause { background: #26303a55; }
+/* 菜单占满全屏：一张有纤维颗粒的米色纸，四角略暗 */
+#pause { padding: 4vmin 6vmin; background: radial-gradient(ellipse at center, transparent 55%, #8a6f4a33), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .24 0 0 0 .22 -.02'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), var(--paper); }
 .panel { width: min(360px, 100%); padding: 28px; background: var(--paper); border-radius: 20px; display: grid; gap: 14px; }
 .panel h1, .panel p { margin: 0; }
 .panel h1 { font-size: 34px; line-height: 1.1; }
@@ -22,7 +28,21 @@ button:disabled { opacity: .5; cursor: default; }
 #error { color: #b3261e; min-height: 1.5em; }
 table { border-collapse: collapse; font-size: 14px; width: 100%; }
 th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, th + th { padding-left: 14px; }
-#pause .panel { width: min(480px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 22px 28px; }
+#pause .panel { width: min(560px, 100%); padding: 0; background: none; justify-items: start; } /* 各页直接写在纸上，不另垫面板 */
+#pause .panel > * { width: 100%; }
+#pause .panel > .icon, #settings-reset { width: auto; }
+#menu { width: 100%; height: 100%; max-width: 1500px; display: grid; grid-template-columns: 1fr 1fr; gap: 4vmin; align-items: center; }
+/* 导航：只有字，没有按钮的底和框。鼠标移上去（或键盘选中）时，字底下用蜡笔从左到右涂一道 */
+#nav { display: grid; gap: 4px; justify-items: start; }
+#nav button { position: relative; isolation: isolate; padding: 4px 14px; border: 0; border-radius: 0; background: none; font-size: clamp(22px, 3.4vmin, 34px); font-weight: 700; text-align: left; }
+#nav button::before { content: ""; position: absolute; z-index: -1; left: 4px; right: 0; bottom: 12%; height: 48%; background: var(--crayon, #f2b632); filter: url(#crayon); transform: rotate(-1.2deg) scaleX(0); transform-origin: left; transition: transform .22s ease-out; }
+#nav button:hover::before, #nav button:focus-visible::before { transform: rotate(-1.2deg) scaleX(1); }
+#nav button:hover { filter: none; }
+#nav button:focus-visible { outline: none; }
+#resume { --crayon: var(--accent); }
+#leave { --crayon: #d9695f; }
+#mic-note { padding: 8px 14px; max-width: 30em; }
+@media (max-width: 760px) { #menu { grid-template-columns: 1fr; height: auto; } }
 .note { font-size: 14px; }
 
 #settings .row, #bindings > div { display: flex; gap: 8px; align-items: center; }
@@ -33,10 +53,53 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 #bindings button { min-width: 104px; padding: 3px 10px; border-width: 1px; border-radius: 8px; }
 #bindings .waiting { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-#places { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-#places button { display: grid; padding: 8px; line-height: 1.3; white-space: normal; }
-#places small { font-weight: 400; font-size: 12px; }
-#places [aria-current="true"] { background: var(--ink); color: var(--paper); }
+/* 相册的列表和放大两个画面：和菜单一样直接摆在纸上，不垫底板 */
+#album { width: min(1100px, 100%); display: grid; gap: 18px; justify-items: start; }
+/* 只画图案的按钮（返回、保存、删除）：没有底和框，鼠标移上去时图案底下用蜡笔涂一团，和导航是同一种笔触 */
+.icon { position: relative; isolation: isolate; padding: 8px 10px; border: 0; border-radius: 0; background: none; line-height: 0; color: var(--ink); }
+.icon svg { height: 32px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon::before { content: ""; position: absolute; z-index: -1; inset: 3px 0; border-radius: 45% 55% 50% 40%; background: var(--crayon, #f2b632); filter: url(#crayon); transform: rotate(-4deg) scale(0); transition: transform .2s ease-out; }
+.icon:hover::before, .icon:focus-visible::before { transform: rotate(-4deg) scale(1); }
+.icon:hover { filter: none; }
+.icon:focus-visible { outline: none; }
+.icon.danger { --crayon: #d9695f; }
+.icon:disabled::before { display: none; }
+/* 菜单右半边：最新的几张相片随手堆在一起，互相压着。不做动画 */
+#album-cover { position: relative; align-self: stretch; min-height: min(70vh, 560px); }
+#recent { position: absolute; inset: 0; }
+#recent button, #photos button { padding: 0; border: 0; border-radius: 0; line-height: 0; }
+/* 相片的影子：贴着边的一圈细线把白边和纸分开，再加一近一远两层投影，看得出它是放在纸上、有厚度的一张东西。白边已经印在相片上 */
+#pause { --photo-shadow: 0 0 0 1px #26303a33, 0 1px 3px #0006, 0 10px 26px #0006; }
+#recent img, #photos img { display: block; width: 100%; box-shadow: var(--photo-shadow); }
+/* 都从正中间出发，各自挪开一点、歪一点（album.ts 的 PILE）；新的压在旧的上面 */
+#recent button { position: absolute; left: calc(50% + var(--x)); top: calc(50% + var(--y)); width: 56%; z-index: calc(10 - var(--i)); translate: -50% -50%; rotate: var(--tilt); }
+#recent button:hover, #photos button:hover { filter: none; }
+#photos button:hover { scale: 1.03; }
+#album-list { width: 100%; display: grid; gap: 18px; }
+#album-list .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+#album-list p { margin: 0; }
+#photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 22px; align-items: start; }
+#photo { display: flex; gap: 14px; align-items: flex-start; justify-content: center; width: 100%; }
+#photo img { display: block; box-shadow: var(--photo-shadow); }
+/* 舞台：放大的相片在正中，左右和底下留出地方给上一张、下一张探出来。翻页时新旧两张叠在同一格里各自滑动 */
+/* 三张相片的大小用同一条限制（宽不超过舞台里面的宽度 100cqw），所以一定一样大 */
+#photo-stage { container-type: inline-size; position: relative; flex: 1; min-width: 0; display: grid; place-items: center; padding: 0 12%; }
+#photo-stage img { width: auto; max-width: 100cqw; max-height: calc(100dvh - 8vmin - 110px); }
+#photo-stage > img { grid-area: 1 / 1; position: relative; z-index: 1; rotate: -1deg; }
+/* 上一张、下一张和当前这张一样大，压在它底下往两边错开；略微虚化、压暗一点，眼睛才落在当前这张上 */
+.beside { grid-area: 1 / 1; padding: 0; border: 0; border-radius: 0; line-height: 0; filter: blur(2.5px) brightness(.93); transition: translate .15s ease-out, filter .15s ease-out; }
+.beside.prev { translate: -17% 2%; rotate: -5deg; }
+.beside.next { translate: 17% 2%; rotate: 4deg; }
+.beside:hover { filter: blur(1px); } /* 鼠标移上去：清楚一点，再往外抽出来一点 */
+.beside.prev:hover { translate: -19% 2%; }
+.beside.next:hover { translate: 19% 2%; }
+#photo > div:last-child { flex: none; display: grid; gap: 10px; }
+
+/* 前往：排在导航里，字小一号、缩进一点；所在的环境一直涂着一道蓝色蜡笔 */
+#places { display: grid; justify-items: start; padding-left: 22px; }
+#places button { font-size: clamp(17px, 2.4vmin, 24px); white-space: normal; }
+#places small { margin-left: 10px; font-weight: 400; font-size: 13px; }
+#places [aria-current="true"]::before { --crayon: #8fb7c9; transform: rotate(-1.2deg) scaleX(1); }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
 /* 透过直筒透镜看：筒外全黑，筒口一圈内壁。--open 从 1（全开）到 0（举到位） */
@@ -88,6 +151,10 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 #roster li.talking { font-weight: 700; }
 #roster li.talking i { outline: 3px solid #7fb069; }
 #windup { position: absolute; left: 50%; top: calc(50% + 22px); width: 64px; height: 6px; margin-left: -32px; border-radius: 3px; background: linear-gradient(to right, #fff calc(var(--p) * 100%), #0005 0); }
+/* 截图的那一下闪白，只在界面上，不会拍进图里 */
+#flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+#flash.on { animation: flash .35s ease-out; }
+@keyframes flash { from { opacity: .7; } }
 #chat, #said { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(420px, calc(100% - 32px)); }
 #chat { pointer-events: auto; font-size: 20px; caret-color: var(--accent); } /* 不写占位文字，靠闪烁的光标提示可以输入 */
 #said { text-align: center; color: #fff; text-shadow: 0 1px 3px #0008; }

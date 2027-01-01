@@ -136,5 +136,43 @@ function slide(shut: boolean) {
 const shutSound = once('door', () => slide(true)), openSound = once('door', () => slide(false));
 export const doorSound = (shut: boolean) => (shut ? shutSound() : openSound());
 
+/**
+ * 拍照：相机的"咔嚓"。照一段快门录音量出来的：每一下的时刻和响度、各自最响的频段、中间那段马达声的音高，
+ * 再用合成去贴近；只参考这些特征，不使用录音本身。
+ * 录音里是这样的：0.1 秒内连着五下又脆又亮的机械声（反光镜弹起、快门帘开合，各个频段都有，5 kHz 上下最响，有的带一点几百赫兹的闷响），
+ * 接着近 0.2 秒很轻的卷片马达声（1.6 kHz 附近的一窄条噪声），最后反光镜落回去，轻轻磕两下。
+ */
+export const shutterSound = once('shutter', () => {
+  const out = blank(0.38);
+  /** 机械的一下：一小段很快衰减的噪声，原样留一点，其余过一个以 tone 为中心的宽带通；body 是零件本身的几个共振。只用正弦会像"叮"的一声，不像机械 */
+  const clack = (at: number, loud: number, decay: number, tone: number, body: Mode[]) => {
+    const start = Math.round(at * SOUND_RATE), f = 2 * Math.sin(Math.PI * tone / SOUND_RATE);
+    let low = 0, band = 0;
+    for (let i = start; i < Math.min(out.length, start + Math.round(0.07 * SOUND_RATE)); i++) {
+      const t = (i - start) / SOUND_RATE, x = Math.random() * 2 - 1;
+      low += f * band; band += f * (x - low - 0.4 * band);
+      let v = band * 0.5 + x * 0.18;
+      for (const [hz, amount] of body) v += amount * Math.sin(TAU * hz * t);
+      out[i] += loud * v * Math.exp(-decay * t) * Math.min(1, t * 4000);
+    }
+  };
+  clack(0, 0.47, 130, 5100, [[900, 0.1, 0]]);
+  clack(0.02, 0.44, 170, 6000, [[180, 0.12, 0], [1270, 0.07, 0]]);
+  clack(0.042, 0.5, 140, 4800, [[2000, 0.06, 0]]);
+  clack(0.082, 0.44, 150, 5600, [[450, 0.1, 0], [800, 0.1, 0]]);
+  clack(0.107, 0.2, 140, 5400, [[800, 0.06, 0]]);
+  // 马达：噪声过一个 1.6 kHz 的窄带，响度只有前面那几下的十分之一
+  const from = Math.round(0.12 * SOUND_RATE), to = Math.round(0.312 * SOUND_RATE), f = 2 * Math.sin(Math.PI * 1600 / SOUND_RATE);
+  let low = 0, band = 0;
+  for (let i = from; i < to; i++) {
+    const t = (i - from) / (to - from);
+    low += f * band; band += f * (Math.random() * 2 - 1 - low - 0.22 * band);
+    out[i] += band * 0.016 * Math.min(1, t * 12, (1 - t) * 30);
+  }
+  clack(0.31, 0.2, 200, 4600, [[2000, 0.07, 0]]);
+  clack(0.322, 0.3, 170, 1500, [[2540, 0.07, 0]]);
+  return finish(out);
+});
+
 /** 给音效预览面板列出来 */
-export const previews: SoundList = DEV_TOOLS ? { 抓起道具: grabSound, 放下木头: woodSound, 按下按钮: pressSound, 颜料笔蘸颜料: dipSound, 颜料笔上色: paintSound, 抓住铆钉: clangSound, 关卡大厅传送: warpSound, 推拉门关上: shutSound, 推拉门打开: openSound } : {};
+export const previews: SoundList = DEV_TOOLS ? { 抓起道具: grabSound, 放下木头: woodSound, 按下按钮: pressSound, 颜料笔蘸颜料: dipSound, 颜料笔上色: paintSound, 抓住铆钉: clangSound, 关卡大厅传送: warpSound, 推拉门关上: shutSound, 推拉门打开: openSound, 截图快门: shutterSound } : {};

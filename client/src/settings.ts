@@ -1,4 +1,4 @@
-// Esc 菜单里的设置面板：灵敏度和键位，存在本机浏览器里。
+// Esc 菜单里的设置和操作说明两页。设置有灵敏度和键位，存在本机浏览器里。
 import { ACTION_IDS, ACTIONS, type Action, bindable, type Bindings, defaultBindings, keyName, parseBindings, rebind } from './player/bindings.ts';
 import type { Input } from './player/input.ts';
 
@@ -53,6 +53,7 @@ export function createSettings(input: Input) {
 
   // 都用捕获阶段：等待按键时，回车、空格不能再触发按钮
   addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && !$('pause').hidden) closeControls();
     if ($('settings').hidden || $('pause').hidden) return;
     if (!waiting) { if (e.code === 'Escape') close(); return; }
     e.preventDefault(); e.stopImmediatePropagation();
@@ -75,6 +76,13 @@ export function createSettings(input: Input) {
     if ($('settings').hidden) return;
     $('settings').hidden = true; $('menu').hidden = false; $('open-settings').focus();
   }
+  // 操作说明也是菜单里的一页
+  function closeControls() {
+    if ($('controls').hidden) return;
+    $('controls').hidden = true; $('menu').hidden = false; $('open-controls').focus();
+  }
+  $('open-controls').onclick = () => { $('menu').hidden = true; $('controls').hidden = false; $('controls-back').focus(); };
+  $('controls-back').onclick = closeControls;
   $('open-settings').onclick = open;
   $('settings-back').onclick = close;
   slider.oninput = () => { setSensitivity(Number(slider.value)); localStorage.setItem('sensitivity', slider.value); };
@@ -85,5 +93,5 @@ export function createSettings(input: Input) {
 
   setSensitivity(Number(localStorage.getItem('sensitivity')));
   setBindings(parseBindings(localStorage.getItem('keys')));
-  return { close };
+  return { close: () => { close(); closeControls(); } };
 }

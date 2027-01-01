@@ -26,3 +26,12 @@ test('保留的键不能用，键名可读', () => {
   for (const k of ['KeyF', 'Space', 'Mouse3', 'ArrowUp', 'Numpad0', 'Slash']) assert.ok(bindable(k), k);
   assert.deepEqual(['KeyF', 'Digit1', 'Numpad0', 'Mouse2', 'Enter'].map(keyName), ['F', '1', '小键盘 0', '鼠标右键', 'Enter']);
 });
+
+test('相册：相片带白边；满了先删最旧的；下载的文件名带拍摄时间', async () => {
+  const { fileName, overflow, photoSize } = await import('../client/src/album.ts');
+  assert.deepEqual(photoSize(1280, 720), { w: 1280, h: 720, edge: 65 });
+  assert.deepEqual(photoSize(3840, 2160), { w: 1920, h: 1080, edge: 97 }, '太大的画面缩到 1920 宽');
+  assert.deepEqual(overflow([3, 5, 8, 9], 2), [3, 5]);
+  assert.deepEqual(overflow([3, 5], 2), []);
+  assert.equal(fileName(new Date(2027, 0, 1, 9, 30, 5).getTime()), 'BigWalk-20270101-093005.png');
+});

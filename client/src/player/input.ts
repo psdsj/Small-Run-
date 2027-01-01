@@ -32,6 +32,7 @@ export class Input {
   onZoom = (_steps: number) => {};
   onChat = () => {};
   onMute = () => {};
+  onPhoto = () => {};
   onBots = () => {};
   /** 飞行中（仅 DEV_TOOLS）：按 F 切换，按键里带上 Btn.Fly，怎么飞由 sim.ts 决定 */
   flying = false;
@@ -117,6 +118,7 @@ export class Input {
     if (action === 'orbit') this.onToggleOrbit();
     if (action === 'mute') this.onMute();
     if (action === 'chat') this.onChat();
+    if (action === 'photo') this.onPhoto();
   }
   private lift(code: string) {
     this.keys.delete(code);

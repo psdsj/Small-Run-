@@ -263,6 +263,9 @@ export class Voice {
     this.emit(samples, volume * attenuation(Math.hypot(at.x - ears.x, at.y - ears.y, at.z - ears.z)), side(ears, at.x, at.z));
   }
 
+  /** 只有自己听得到、不从哪个位置传来的声音，例如截图的快门 */
+  playHere(samples: Float32Array<ArrayBuffer>, volume: number) { this.emit(samples, volume, 0); }
+
   /** 不管位置和隔音，直接在正前方播放，响度按离 distance 米算。只给 DEV_TOOLS 的音效预览用 */
   preview(samples: Float32Array<ArrayBuffer>, distance: number) { this.emit(samples, usualLoudness(samples) * attenuation(distance), 0); }
   /** 同上，对讲机的提示音，按自己说话时听到的响度 */

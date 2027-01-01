@@ -11,6 +11,7 @@ import { type ClientMsg, PROTOCOL_VERSION } from '../shared/protocol.ts';
 import { TICK } from '../shared/player/sim.ts';
 import { shareAddresses } from './addresses.ts';
 import { loadCertificate } from './certificate.ts';
+import { Notes } from './notes.ts';
 import { cleanName, type Room, Rooms, send } from './room.ts';
 import { Tuning } from './tuning.ts';
 
@@ -52,7 +53,7 @@ if (process.argv.includes('--dev')) {
   handler = vite.middlewares;
 }
 
-const rooms = new Rooms(PARTY, new Tuning(join(import.meta.dirname, 'tuning.json')));
+const rooms = new Rooms(PARTY, new Tuning(join(import.meta.dirname, 'tuning.json')), new Notes(join(root, 'docs', 'world-notes.json')));
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 http.on('upgrade', (req, socket, head) => {
   const path = req.url?.split('?')[0];

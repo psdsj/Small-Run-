@@ -88,13 +88,16 @@ TypeScript + Three.js，服务器是 Node + WebSocket，没有数据库。
 | `shared/world/` | 地形、小岛设施、染色棚和颜料、树石分布、物品种类；`map.ts` 汇总成整个世界并提供碰撞查询 |
 | `shared/levels/` | 各关的场地、规则、参数、消息，每关一个目录；`sites.ts` 决定各关在关卡场地上的位置 |
 | `shared/protocol.ts` | 两端之间的消息 |
+| `shared/notes.ts` | 大地图上的图钉（测试功能）；存在 `docs/world-notes.json` |
 | `shared/tuning.ts`、`shared/panels.ts` | 可调参数的写法；所有参数面板的登记处 |
-| `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`、保存的参数 `tuning.ts` 和 `tuning.json`；`levels/` 是各关的服务器规则 |
-| `client/src/` | 主循环与界面 `main.ts`，设置面板 `settings.ts`，截图的相册 `album.ts`，日志 `log.ts`；`net/` 联机与语音，`player/` 人物与输入，`world/` 建筑、物品、光照，`env/` 自然景物，`levels/` 各关的画面 |
+| `server/` | 房间与联机 `room.ts`、物品物理 `props.ts`、模拟玩家 `bots.ts`、保存的参数 `tuning.ts` 和 `tuning.json`、图钉的存取 `notes.ts`；`levels/` 是各关的服务器规则 |
+| `client/src/` | 主循环与界面 `main.ts`，设置面板 `settings.ts`，截图的相册 `album.ts`，大地图 `world-map.ts`，日志 `log.ts`；`net/` 联机与语音，`player/` 人物与输入，`world/` 建筑、物品、光照，`env/` 自然景物，`levels/` 各关的画面 |
 | `scripts/` | Windows 启动器；`release.mjs` 把 `dev` 发布到 `main` |
 | `test/` | `*.test.ts` 不需要浏览器；`browser*.ts` 用真实 Chrome 联机并截图 |
 
 关卡都在专门的关卡场地上，不放进自然环境。已有的关卡：[起雾的玻璃](docs/levels/fog-glass.md)、[摸黑的迷宫](docs/levels/maze.md)、[平衡板](docs/levels/balance.md)。从小岛广场南边的关卡大厅传送过去。小岛上还有染色棚，见 [docs/architecture.md](docs/architecture.md) 的“染色棚”。
+
+**用户说“按图钉改”时**，读 `docs/world-notes.json`：用户在大地图（F4）上插的图钉，每条是环境、相对环境中心的坐标和想在那里改什么；带 `level` 的是想把那一关搬到这里，字段见 `shared/notes.ts`。逐条做，做完的那条从文件里删掉，没做的留着并说明原因。用法见 [docs/development.md](docs/development.md) 的“测试功能”。
 
 ## 改完之后
 

@@ -7,12 +7,12 @@ import { DAY_MINUTES } from '../shared/world/day.ts';
 import { levels as layouts } from '../shared/levels/index.ts';
 import type { Party } from '../shared/levels/level.ts';
 import { isPanel } from '../shared/panels.ts';
-import { boards, DoorState, hatches, propSpawns, puzzleRooms, radioRoomAt, roomAt, turnstiles, useDoors } from '../shared/world/map.ts';
+import { boards, DoorState, hatches, propSpawns, puzzleRooms, radioRoomAt, roomAt, solidsNear, turnstiles, useDoors } from '../shared/world/map.ts';
 import { probe } from '../shared/world/solid.ts';
 import { hears, isRadio } from '../shared/world/props.ts';
 import { LEVEL_BUTTONS } from '../shared/world/level-hall.ts';
 import { type Look, startingLook } from '../shared/world/dyes.ts';
-import { terrainHeight, arrival, environments, levelArrival } from '../shared/world/terrain.ts';
+import { terrainHeight, arrival, environmentAt, environments, levelArrival, WATER } from '../shared/world/terrain.ts';
 import { useBrush } from '../shared/player/paint.ts';
 import { pickRivet } from '../shared/player/rivet.ts';
 import { type Launch, launchVelocity, LONG_PRESS, pickDoorButton, pickLevel, pickTarget, pickTurnstile, WINDUP } from '../shared/player/interact.ts';
@@ -21,6 +21,7 @@ import { type Bot, createBots } from './bots.ts';
 import { createLevels } from './levels/index.ts';
 import type { LevelRun } from './levels/level.ts';
 import { collideProps, createProps, type LiveProp, placeProp, stepProp } from './props.ts';
+import { Notes } from './notes.ts';
 import { Tuning } from './tuning.ts';
 
 const RESUME_MS = 60_000;      // 断线后保留角色多久
@@ -61,6 +62,7 @@ export class Room {
   private props = createProps();
   private levels: LevelRun[];
   private tuning: Tuning;
+  private notes: Notes;
   private doors = new DoorState();
   private doorsAt = puzzleRooms.map(() => -Infinity); // 各解谜房的门上次开关是第几个 tick
   private speakers = new Map<string, number>();    // 各对讲机频道 → 正占用它的玩家（半双工）。普通对讲机的频道是空字符串
@@ -69,8 +71,8 @@ export class Room {
   private botsAt = -Infinity;
 
   /** party：参与人数，各关据此决定规格。tuning：保存的参数存在哪里 */
-  constructor(code: string, party: Party = 2, tuning = new Tuning()) {
-    this.code = code; this.tuning = tuning;
+  constructor(code: string, party: Party = 2, tuning = new Tuning(), notes = new Notes()) {
+    this.code = code; this.tuning = tuning; this.notes = notes;
     this.levels = createLevels({
       party, tuned: (panel) => tuning.load(panel),
       props: this.props, tunable: DEV_TOOLS, broadcast: (msg) => this.broadcast(msg),
@@ -108,6 +110,7 @@ export class Room {
     this.world.set(p.id, p.state);
     send(ws, { t: 'welcome', id: p.id, room: this.code, token: p.token, ice: ICE, invite, tunable: DEV_TOOLS });
     send(ws, { t: 'defaults', values: this.tuning.all() });
+    if (DEV_TOOLS) send(ws, { t: 'notes', notes: this.notes.safeList() });
     send(ws, { t: 'doors', shut: this.doors.list });
     send(ws, { t: 'hatches', open: this.doors.openHatches });
     for (const l of this.levels) l.welcome((msg) => send(ws, msg));
@@ -190,6 +193,8 @@ export class Room {
     if (msg.t === 'chat') return this.chat(p, msg.text);
     if (msg.t === 'bots') return DEV_TOOLS ? this.setBots(msg.on === true) : undefined;
     if (msg.t === 'save-tuning') return DEV_TOOLS ? this.saveTuning(ws, msg.panel, msg.values) : undefined;
+    if (msg.t === 'note') return DEV_TOOLS ? this.editNote(msg.id, msg.note) : undefined;
+    if (msg.t === 'goto') return DEV_TOOLS ? this.goTo(p, msg.x, msg.z) : undefined;
     if (msg.t === 'travel') return this.travel(p, msg.to);
     if (msg.t === 'hello' || msg.t === 'ping') return;
     if (msg.t !== 'c') { for (const l of this.levels) l.receive(msg, p); return; }
@@ -204,6 +209,29 @@ export class Room {
   /** 前往另一个环境 */
   private travel(p: Player, to: unknown) {
     if (Number.isInteger(to) && environments[to as number]) this.moveTo(p, arrival(to as number, p.id));
+  }
+
+  /** 大地图上点哪去哪（测试功能）。落在那里最低的能站的面上：屋里是地板而不是屋顶；正好点在墙上就挪到墙边 */
+  private goTo(p: Player, x: unknown, z: unknown) {
+    if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    const e = environmentAt(x), reach = Math.min(e.edge, e.grid.half) - 1, clamp = (v: number) => Math.max(-reach, Math.min(reach, v));
+    const landing = (x: number, z: number) => {
+      let y = Math.max(WATER, terrainHeight(x, z));
+      for (let again = true; again;) {
+        again = false;
+        for (const s of solidsNear(x, z)) if (s.y0 < y + p.state.h && s.y1 > y && probe(s, x, z).dist < 0.3) { y = s.y1; again = true; }
+      }
+      return { x, y, z };
+    };
+    const spots = [0, 0.7, 1.4, 2.1].flatMap((r) => (r ? [0, 1, 2, 3, 4, 5, 6, 7] : [0]).map((i) => landing(e.x + clamp(x - e.x + Math.cos(i * Math.PI / 4) * r), clamp(z + Math.sin(i * Math.PI / 4) * r))));
+    const low = Math.min(...spots.map((s) => s.y));
+    this.moveTo(p, spots.find((s) => s.y < low + 1.2)!); // 离点的地方最近的那个
+  }
+
+  /** 图钉存在服务器的文件里，所有房间共用一份；这个房间里的人马上看到 */
+  private editNote(id: unknown, note: unknown) {
+    this.notes.apply(id, note);
+    this.broadcast({ t: 'notes', notes: this.notes.safeList() });
   }
 
   /** 瞬间移到某处。手里的东西留在原处，免得道具被带走后别人解不了谜。 */
@@ -499,15 +527,15 @@ export class Room {
 
 export class Rooms {
   private rooms = new Map<string, Room>();
-  private party: Party; private tuning: Tuning;
+  private party: Party; private tuning: Tuning; private notes: Notes;
 
-  constructor(party: Party = 2, tuning = new Tuning()) { this.party = party; this.tuning = tuning; }
+  constructor(party: Party = 2, tuning = new Tuning(), notes = new Notes()) { this.party = party; this.tuning = tuning; this.notes = notes; }
 
   create(): Room {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
     let code: string;
     do code = Array.from({ length: 4 }, () => letters[randomInt(letters.length)]).join(''); while (this.rooms.has(code));
-    const room = new Room(code, this.party, this.tuning);
+    const room = new Room(code, this.party, this.tuning, this.notes);
     this.rooms.set(code, room);
     return room;
   }

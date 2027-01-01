@@ -3,6 +3,7 @@ import type { BalanceClientMsg, BalanceServerMsg } from './levels/balance/messag
 import type { FogGlassClientMsg, FogGlassServerMsg } from './levels/fog-glass/messages.ts';
 import type { MazeClientMsg, MazeServerMsg } from './levels/maze/messages.ts';
 import { DEV_TOOLS } from './flags.ts';
+import type { Note } from './notes.ts';
 import type { AllValues, PanelId } from './panels.ts';
 import { Btn, type Command, type PlayerState } from './player/sim.ts';
 import type { Look } from './world/dyes.ts';
@@ -34,6 +35,8 @@ export type ClientMsg =
   | { t: 'travel'; to: number }                                                // 前往某个环境，序号见 shared/world/terrain.ts
   | { t: 'bots'; on: boolean }                                                 // 放入或移走模拟玩家，仅 DEV_TOOLS 时有效
   | { t: 'save-tuning'; panel: PanelId; values: Record<string, number> }        // 把一个参数面板的值存成默认值，仅 DEV_TOOLS 时有效
+  | { t: 'note'; id: number; note: Note | null }                               // 大地图的图钉：id 为 0 是新增，note 为 null 是删除，仅 DEV_TOOLS 时有效
+  | { t: 'goto'; x: number; z: number }                                        // 从大地图传送到世界坐标某处，仅 DEV_TOOLS 时有效
   | { t: 'rtc'; to: number; data: unknown }
   | { t: 'ping'; n: number };
 
@@ -48,6 +51,7 @@ export type ServerMsg =
   | { t: 's'; time: number; ack: number; you: PlayerState; p: WirePlayer[]; b: WireProp[]; tilt: number[]; day: number }
   | { t: 'defaults'; values: AllValues }                                        // 各参数面板的默认值，含保存过的。刚进来时和有人保存后发
   | { t: 'saved'; panel: PanelId; ok: boolean }                                 // 回复 save-tuning
+  | { t: 'notes'; notes: Note[] }                                               // 大地图的全部图钉，仅 DEV_TOOLS。刚进来时和有人改动后发
   | { t: 'chat'; id: number; text: string }
   | { t: 'spin'; door: number }                                                // 有人穿过了转门，door 是它在 turnstiles 里的序号
   | { t: 'warp'; level: number }                                                // 有人在关卡大厅按了第几关的按钮，只用来播放动画和声音

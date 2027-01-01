@@ -1,3 +1,4 @@
+// 大地图（F4）在 world-map.ts。
 // 测试功能的界面：调参面板（F2，里面分光强、第一关参数、第二关 GM、第三关参数、音效音量、音效预览几页）、网络信息、模拟玩家按钮。只在 DEV_TOOLS 为 true 时创建，所以不写在 index.html 里。
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -34,7 +35,7 @@ export function createDevTools() {
   $('hud').append(debug);
   $('leave').before(bots);
   const table = document.querySelector<HTMLTableElement>('#pause table')!;
-  for (const texts of [['放入 / 移走模拟玩家', 'B', ''], ['飞行 / 落地', 'F', ''],['呼出光标', '按住左 Alt', '']]) { const row = table.insertRow(); for (const text of texts) row.insertCell().textContent = text; }
+  for (const texts of [['放入 / 移走模拟玩家', 'B', ''], ['飞行 / 落地', 'F', ''], ['大地图', 'F4', ''], ['呼出光标', '按住左 Alt', '']]) { const row = table.insertRow(); for (const text of texts) row.insertCell().textContent = text; }
   return {
     tuning, gm, balance, lights, volumes, sounds, debug, bots,
     /** 开或关调参面板，返回是否开着。canTune：服务器允许调关卡参数，否则不显示那一页 */

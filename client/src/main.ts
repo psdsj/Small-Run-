@@ -13,6 +13,7 @@ import { dyeOf, type Look } from '../../shared/world/dyes.ts';
 import { DEV_TOOLS } from '../../shared/flags.ts';
 import { copyImage, createAlbum, printPhoto, savePhoto } from './album.ts';
 import { createDevTools } from './dev-tools.ts';
+import { createWorldMap } from './world-map.ts';
 import { log, logError, logWarning } from './log.ts';
 import { createLogPanel } from './log-panel.ts';
 import { Avatar } from './player/avatar.ts';
@@ -231,7 +232,7 @@ function toLobby(error = '') {
   $('hud').hidden = true;
   $('pause').hidden = false; $('pause').dataset.mode = 'lobby';
   void album.refresh();
-  if (DEV_TOOLS) dev!.close();
+  if (DEV_TOOLS) { dev!.close(); worldMap!.close(); }
   $('error').textContent = error;
   setBusy(false);
 }
@@ -260,6 +261,17 @@ if (DEV_TOOLS) addEventListener('keydown', (e) => {
   if (e.code !== 'F2' || e.altKey || !session) return;
   e.preventDefault();
   if (dev!.toggle(tunable)) document.exitPointerLock(); // 放出鼠标来拖滑块；点画面可继续走动，面板留着
+});
+// 大地图：和调参面板一样放出鼠标；关上时回到游戏
+const worldMap = DEV_TOOLS ? createWorldMap({
+  send: (msg) => net?.send(msg),
+  me: () => { const me = session?.views.get(session.id); return me ? { x: me.x, z: me.z, yaw: input.yaw } : null; },
+  resume: () => input.lock(),
+}) : null;
+if (DEV_TOOLS) addEventListener('keydown', (e) => {
+  if (e.code !== 'F4' || e.altKey || !session) return;
+  e.preventDefault();
+  if (worldMap!.toggle()) document.exitPointerLock(); else input.lock();
 });
 if (DEV_TOOLS) addEventListener('keydown', (e) => { if (e.code === 'F3') { e.preventDefault(); dev!.debug.hidden = !dev!.debug.hidden; } });
 
@@ -304,6 +316,7 @@ function onMessage(msg: ServerMsg) {
   else if (msg.t === 'hatches') { lifts.receive(msg.open, !entering); entering = false; }
   else if (msg.t === 'defaults') { setUsualLights(msg.values.lights); setUsualVolumes(msg.values.sounds); if (DEV_TOOLS) { setUsual(msg.values); volumePanel!.refresh(); } }
   else if (msg.t === 'saved') { if (DEV_TOOLS) { saved(msg.panel, msg.ok); if (msg.ok) log(`参数已保存：${msg.panel}`); else logError(`参数没有保存：${msg.panel}`); } }
+  else if (msg.t === 'notes') { if (DEV_TOOLS) worldMap!.receive(msg.notes); }
   else if (msg.t === 'spin') turnstiles.spin(msg.door);
   else if (msg.t === 'warp') hall.press(msg.level);
   else if (msg.t === 's') {

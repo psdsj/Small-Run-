@@ -20,8 +20,9 @@ export const COAST = {
   /** 网格（能走的范围）半边长、格距；远处只有画面的网格 */
   half: 96, cell: 1, farHalf: 192, farCell: 4,
   water: 0,
-  /** 吊桥：方向沿 z；half 是半宽；中段拱起 camber 米；碰撞用 segments 段直线坡拼出这条弧线；rail 是护栏顶面高出桥面多少 */
-  bridge: { x: 0, from: 13.5, to: ISLAND_Z - 12.5, half: 1.25, fromY: 1.4, toY: 2.1, camber: 0.35, segments: 14, rail: 0.8 },
+  /** 吊桥：方向沿 z；half 是半宽；中段拱起 camber 米；碰撞用 segments 段直线坡拼出这条弧线；
+   * rail 是护栏顶面高出桥面多少：要高过一个人跳起来脚能到的高度（sim.ts：跳高约 1.03，脚离护栏顶 0.05 以内就算翻上去了），单独一个人跳不出去；post 是桥头柱的高度 */
+  bridge: { x: 0, from: 13.5, to: ISLAND_Z - 12.5, half: 1.25, fromY: 1.4, toY: 2.1, camber: 0.35, segments: 14, rail: 1.2, post: 1.6 },
   /** 崖壁：x 范围、朝南的崖面 z、底高、东端顶高、缝的位置 */
   wall: { x0: -11.5, x1: 11.5, z: ISLAND_Z + 6, bottom: 4.4, top: 9.0, cleft: 3.2 },
   /** 石梯：从西礁石顶（x=stairs.x，高 stairs.top）向东落到 stairs.bottomX（高 stairs.bottom），沿 z=stairs.z */
@@ -121,12 +122,17 @@ export function coastHeight(x: number, z: number, c: Coast = COAST): number {
   const l = c.ledge, dl = Math.hypot(x - l.x, z - l.z);
   if (dl < l.half + 1.5) h = mix(h, l.top + (value(x / 3, z / 3, c.code + 61) - 0.5) * 0.05, 1 - smooth(l.half * 0.85, l.half + 1.3, dl));
 
-  // 吊桥两头的岸头：桥面两头落在岸上，岸头平整成和桥面一样高。
-  // 只垫高不挖低：朝水那一侧桥面下面是水道，不能因为岸头把它填浅。
+  // 吊桥两头的岸头：桥面两头落在岸上，岸头整平到比桥面低 6 厘米：木板厚 5.5 厘米，地面再高就会从桥头的木板里冒出来。
+  // 低的地方垫高，高的地方（码头岛北岸原本比桥头高十几厘米，会把桥头埋住）削平，削的部分在岸头外 2 米内缓缓接回原来的地面。
+  // 垫高只垫到岸头外缘的斜坡为止：朝水那一侧桥面下面是水道，不能因为岸头把它填浅。
   // 岸头外缘 1.6：比人走得上去的坡度（sim.ts 的 MAX_SLOPE 1.2）陡，掉进水里的玩家顺着水下这段斜坡爬不上岸，只能走桥
   for (const [zc, top] of [[b.from - 0.55, b.fromY], [b.to + 0.55, b.toY]] as const) {
     const d = rrect(x, z, b.x, zc, b.half + 3.2, 1.2, 0.3);
-    if (d < 2.5) h = Math.max(h, top - Math.max(0, d) * 1.6);
+    if (d < 2.5) {
+      const flat = top - 0.06;
+      h = Math.max(h, flat - Math.max(0, d) * 1.6);
+      if (h > flat) h = mix(flat, h, smooth(0, 2, d));
+    }
   }
   return h;
 }

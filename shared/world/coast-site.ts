@@ -18,26 +18,27 @@ for (let i = 0; i < b.segments; i++) {
   const s = add('ramp', b.x, (z0 + z1) / 2, bridgeY(z1), bridgeY(z0), b.half, (z1 - z0) / 2, WOOD);
   s.ground = 'floor'; s.pass = true;
 }
-// 桥两侧的护栏每段跟着桥面走，顶面比桥面高 b.rail（能跳过；不跳就过不去）。护栏要挡住整个人才行：
+// 桥两侧的护栏每段跟着桥面走，顶面比桥面高 b.rail（一个人跑着跳也翻不过去，见 coast.ts）。护栏要挡住整个人才行：
 // 它的顶端要沿着桥面走，不能是斜板那样只有一端高——斜板的底端在另一端会低到桥面以下，
-// 人站在桥面上会从护栏的斜顶下面直接穿过去。所以护栏是竖着的薄板，顶面取这一小段的最高处，底端再往下伸到桥面以下 0.6。
-// 每段比桥面切得细（4 倍）：顶面按小段取平整的台阶，台阶只有 4 厘米左右，画出来的顶杆和它对齐，不会出现看得见顶杆却跳不过去的隐形栏板。
+// 人站在桥面上会从护栏的斜顶下面直接穿过去。所以护栏是竖着的薄板，底端再往下伸到桥面以下 0.6。
+// 每段比桥面切得细（8 倍，每段 25 厘米）：画出来的扶手是一整条光滑的弧（bridge.ts），碰撞的顶面取每小段两端的平均高度，和扶手相差不到 1 厘米。
 for (const sx of [-1, 1]) {
-  const rs = b.segments * 4;
+  const rs = b.segments * 8;
   for (let i = 0; i < rs; i++) {
     const z0 = b.from + (b.to - b.from) * i / rs, z1 = b.from + (b.to - b.from) * (i + 1) / rs;
-    const r = add('box', b.x + sx * (b.half + 0.06), (z0 + z1) / 2, Math.min(bridgeY(z0), bridgeY(z1)) - 0.6, Math.max(bridgeY(z0), bridgeY(z1)) + b.rail, 0.06, (z1 - z0) / 2, WOOD);
+    const r = add('box', b.x + sx * (b.half + 0.06), (z0 + z1) / 2, Math.min(bridgeY(z0), bridgeY(z1)) - 0.6, (bridgeY(z0) + bridgeY(z1)) / 2 + b.rail, 0.06, (z1 - z0) / 2, WOOD);
     r.ground = 'floor'; r.rail = true; r.pass = true;
   }
   // 两端的桥头立柱：横截面和护栏一样宽，站在桥头的人可以从柱子边上挤过去
   for (const z of [b.from - 0.06, b.to + 0.06]) {
-    const p = add('box', b.x + sx * (b.half + 0.06), z, bridgeY(z) - 1.5, bridgeY(z) + 1.2, 0.12, 0.12, RED);
+    const p = add('box', b.x + sx * (b.half + 0.06), z, bridgeY(z) - 1.5, bridgeY(z) + b.post, 0.12, 0.12, RED);
     p.ground = 'floor'; p.pass = true;
   }
 }
-// 桥头柱脚下的石座：只有 12 厘米高，能直接踩上去，和画出来的石头对得上
+// 桥头柱脚下的石座：只有 12 厘米高，能直接踩上去，和画出来的石头对得上（bridge.ts 的 abutments() 用同样的尺寸）。
+// 内侧从桥面边缘往外 1 厘米起，不压到桥面上
 for (const sx of [-1, 1]) for (const [z, top] of [[b.from - 0.1, b.fromY], [b.to + 0.1, b.toY]] as const) {
-  const a = add('box', b.x + sx * (b.half + 0.22), z, top - 1.05, top + 0.12, 0.3, 0.475, STONE);
+  const a = add('box', b.x + sx * (b.half + 0.28), z, top - 1.05, top + 0.12, 0.27, 0.475, STONE);
   a.ground = 'floor'; a.pass = true;
 }
 // 水道里衬着桥墩的石砌墩身：从海床砌到桥面下，画出来的桥墩在这里（bridge.ts 的 piers()），这里加碰撞让人在水里也绕不过去

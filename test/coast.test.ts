@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Btn, type Command, createState, type PlayerState, stepPlayer, TICK } from '../shared/player/sim.ts';
-import { COAST, coastHeight } from '../shared/world/coast.ts';
+import { bridgeY, COAST, coastHeight } from '../shared/world/coast.ts';
 import { solidsNear } from '../shared/world/map.ts';
 import { probe } from '../shared/world/solid.ts';
 import { environmentAt, environments, terrainHeight } from '../shared/world/terrain.ts';
@@ -61,17 +61,19 @@ test('从码头走过吊桥到小岛，下桥不摔不落水', () => {
   assert.ok(!p.daze, '下桥时摔晕了');
 });
 
-test('吊桥护栏挡得住人，也拦不住跳过去', () => {
+test('吊桥护栏挡得住人，一个人跑着跳也翻不过去', () => {
   const { half, fromY, from } = COAST.bridge;
   // 走在桥面上，从中间往侧面走：被护栏挡住，人停在桥面里（护栏外缘在 half + 0.12，人的半径 0.25）
   const p = at(0, from + 1.5); p.y = fromY + 0.1; p.grounded = true;
   walk(p, 3, from + 1.5, 4);
   assert.ok(p.x - X < half + 0.12, `不跳就翻出去了：x=${(p.x - X).toFixed(2)} y=${p.y.toFixed(2)}`); // 顶在护栏上，掉不下去
   assert.ok(p.y > fromY, `被挤到桥面下面：y=${p.y.toFixed(2)}`);
-  // 边跑边跳能越过护栏（护栏顶比桥面高 0.8，跳高约 1.03）
-  const q = at(0, from + 1.5); q.y = fromY + 0.1; q.grounded = true;
-  walk(q, 3, from + 1.5, 3, Btn.Run | Btn.Jump);
-  assert.ok(q.x - X > half + 0.25, `跳过护栏没过去：x=${(q.x - X).toFixed(1)}`);
+  // 边跑边跳也越不过护栏（护栏顶比桥面高 1.2，跳高约 1.03）。桥头、桥中和最陡的一段都试，两侧都试
+  for (const t of [0.05, 0.25, 0.5, 0.9]) for (const side of [-1, 1]) {
+    const z = from + (COAST.bridge.to - from) * t, q = at(0, z); q.y = bridgeY(z) + 0.1; q.grounded = true;
+    walk(q, side * 3, z, 4, Btn.Run | Btn.Jump);
+    assert.ok(Math.abs(q.x - X) < half + 0.12, `跳过了护栏：z=${z.toFixed(1)} x=${(q.x - X).toFixed(2)} y=${q.y.toFixed(2)}`);
+  }
 });
 
 test('从小岛能走上西礁石、下石梯到水边平台，全程不摔', () => {

@@ -50,30 +50,28 @@
     <input id="chat" autocomplete="off" aria-label="文字聊天" hidden>
   </div>
 
-  <div id="lobby" class="overlay">
-    <form class="panel" id="join-form">
-      <h1>一起走走</h1>
-      <p>和朋友走进同一座小岛，最多 12 人。</p>
-      <label>名字<input id="name" maxlength="12" autocomplete="off" placeholder="无名旅人"></label>
-      <button id="create" type="button" class="primary">创建房间</button>
-      <div class="join">
-        <input id="code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="房间码" aria-label="房间码">
-        <button id="join" type="submit">加入</button>
-      </div>
-      <p id="error" role="alert"></p>
-    </form>
-  </div>
-
-  <div id="pause" class="overlay" hidden>
+  <!-- 同一个菜单有两种样子：还没进房间（data-mode="lobby"，能起名字、开始游戏）和在房间里按了 Esc（"room"）。.lobby-only、.room-only 各只在一种里显示 -->
+  <div id="pause" class="overlay" data-mode="lobby">
     <div id="menu">
       <!-- 左边只有导航；操作说明、设置各占一页。右边是随手堆着的最新几张相片 -->
       <nav id="nav" aria-label="菜单">
-        <button id="resume" type="button">继续</button>
-        <div id="places" role="group" aria-label="前往"></div>
+        <form id="join-form" class="lobby-only">
+          <h1>一起走走</h1>
+          <p class="note">和朋友走进同一座小岛，最多 12 人。</p>
+          <label>名字<input id="name" maxlength="12" autocomplete="off" placeholder="无名旅人"></label>
+          <button id="create" type="button">开始游戏</button>
+          <div class="join">
+            <input id="code" maxlength="4" autocomplete="off" spellcheck="false" placeholder="房间码" aria-label="朋友的房间码">
+            <button id="join" type="submit">加入</button>
+          </div>
+          <p id="error" role="alert"></p>
+        </form>
+        <button id="resume" type="button" class="room-only">继续</button>
+        <div id="places" class="room-only" role="group" aria-label="前往"></div>
         <button id="open-controls" type="button">操作</button>
         <button id="open-settings" type="button">设置</button>
         <button id="quality" type="button"></button>
-        <button id="leave" type="button">离开房间</button>
+        <button id="leave" type="button" class="room-only">离开房间</button>
         <p class="note" id="mic-note" hidden></p>
       </nav>
       <div id="album-cover">

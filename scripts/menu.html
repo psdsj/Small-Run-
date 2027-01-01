@@ -6,39 +6,45 @@
 <title>BigWalk 启动器</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='21' r='10' fill='%233d6fb6'/><circle cx='16' cy='9' r='7' fill='%23e4572e'/></svg>">
 <style>
-/* 配色与控件样式同游戏大厅（client/src/style.css） */
-:root { --ink: #26303a; --paper: #f4efe6; --accent: #c8431c; font: 16px/1.5 system-ui, "Microsoft YaHei", sans-serif; color: var(--ink); }
+/* 和游戏里的菜单是同一套样子（AGENTS.md 的“菜单”，client/src/style.css）：一张纸，按钮只有字，鼠标移上去涂一道蜡笔 */
+:root { --ink: #26303a; --paper: #f4efe6; --accent: #e4572e; font: 16px/1.5 system-ui, "Microsoft YaHei", sans-serif; color: var(--ink); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100dvh; background: var(--paper); }
-header { padding: 24px 24px 0; background: #a9d6e5; }
-main { max-width: 640px; margin: auto; padding: 24px; }
+body { margin: 0; min-height: 100dvh; background: radial-gradient(ellipse at center, transparent 55%, #8a6f4a33) fixed, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .24 0 0 0 .22 -.02'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"), var(--paper); }
+header, main, #gone { max-width: 720px; margin: auto; padding: 0 6vmin; }
+header { padding-top: 6vmin; }
+main { padding-top: 28px; padding-bottom: 6vmin; }
 h1, h2, p, ul, pre { margin: 0; }
-h1 { font-size: 32px; line-height: 1.1; }
+h1 { font-size: clamp(34px, 6.5vmin, 64px); line-height: 1.15; }
 h2 { font-size: 16px; }
-nav { display: flex; gap: 4px; margin-top: 20px; }
-nav button { border: 0; border-radius: 10px 10px 0 0; padding: 10px 20px; }
-nav button[aria-selected="true"] { background: var(--paper); }
-section, #on { display: grid; gap: 16px; }
+nav { display: flex; gap: 8px; margin: 18px 0 0 -14px; }
+section, #on { display: grid; gap: 18px; justify-items: start; }
+section > *, #on > * { max-width: 100%; }
+#on, #addresses, #join-form, fieldset, details, #log, #already { width: 100%; }
 label { display: grid; gap: 4px; }
-input { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; background: #fff; color: inherit; }
-button { font: inherit; font-weight: 600; padding: 10px 16px; border: 2px solid var(--ink); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; white-space: nowrap; }
+input { font: inherit; width: 100%; min-width: 0; padding: 6px 2px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: none; color: inherit; }
+input:focus-visible { outline: none; border-bottom-color: var(--accent); box-shadow: 0 2px 0 var(--accent); }
+/* 按钮和人数的选项：没有底和框，字底下的蜡笔从左到右涂出来 */
+button, #party span { position: relative; isolation: isolate; font: inherit; font-weight: 700; font-size: 20px; padding: 4px 14px; border: 0; border-radius: 0; background: none; color: inherit; cursor: pointer; white-space: nowrap; }
+button::before, #party span::before { content: ""; position: absolute; z-index: -1; left: 4px; right: 0; bottom: 12%; height: 48%; background: var(--crayon, #f2b632); filter: url(#crayon); transform: rotate(-1.2deg) scaleX(0); transform-origin: left; transition: transform .22s ease-out; }
+button:hover::before, button:focus-visible::before, #party label:hover span::before, #party input:focus-visible + span::before { transform: rotate(-1.2deg) scaleX(1); }
+button:focus-visible { outline: none; }
+button:disabled { opacity: .6; cursor: default; }
+button:disabled::before { display: none; }
+.primary { --crayon: var(--accent); font-size: clamp(22px, 3.4vmin, 30px); margin-left: -14px; }
+#stop { --crayon: #d9695f; }
+/* 选中的一项一直涂着蓝色 */
+nav button[aria-selected="true"]::before, #party input:checked + span::before { --crayon: #8fb7c9; transform: rotate(-1.2deg) scaleX(1); }
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 4px; }
-#party { display: flex; gap: 8px; }
-#party label { flex: 1; display: block; position: relative; }
+#party { display: flex; gap: 8px; margin-left: -14px; }
+#party label { display: block; position: relative; }
 #party input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-#party span { display: block; padding: 10px 4px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 600; text-align: center; white-space: nowrap; }
-#party input:checked + span { background: var(--ink); color: var(--paper); }
-#party input:focus-visible + span { outline: 3px solid #2b7cab; outline-offset: 2px; }
+#party span { display: block; }
 fieldset:disabled { opacity: .6; }
-.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button:hover { filter: brightness(1.08); }
-button:disabled { opacity: .6; cursor: default; }
-:focus-visible { outline: 3px solid #2b7cab; outline-offset: 2px; }
-.row { display: flex; gap: 8px; }
-.row > .primary { flex: 1; }
-#already { align-items: center; justify-content: space-between; font-size: 14px; }
+.row { display: flex; gap: 8px; align-items: baseline; }
+.row > input { flex: 1; }
+#already { justify-content: space-between; font-size: 14px; }
 ul { list-style: none; padding: 0; display: grid; gap: 12px; }
 #addresses span { font-size: 14px; }
 #addresses input { font-family: ui-monospace, Consolas, monospace; font-size: 15px; }
@@ -47,14 +53,22 @@ ul { list-style: none; padding: 0; display: grid; gap: 12px; }
 .on-air::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; background: #3f8f4f; }
 .error { color: #b3261e; }
 .error:empty { display: none; }
-#gone { padding: 12px 24px; background: #fff; }
+#gone { padding-top: 12px; padding-bottom: 12px; }
 .note, details { font-size: 14px; }
 summary { cursor: pointer; font-weight: 600; }
 details > * + * { margin-top: 8px; }
-#log { max-height: 220px; overflow: auto; padding: 10px 12px; background: #fff; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, Consolas, "Microsoft YaHei", monospace; }
+details button { font-size: 16px; margin-left: -14px; }
+#log { max-height: 220px; overflow: auto; padding: 4px 12px; border-left: 2px solid #26303a40; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.6 ui-monospace, Consolas, "Microsoft YaHei", monospace; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><filter id="crayon" x="-5%" y="-60%" width="110%" height="220%">
+  <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="2" result="wobble"/>
+  <feDisplacementMap in="SourceGraphic" in2="wobble" scale="9" result="rough"/>
+  <feTurbulence type="fractalNoise" baseFrequency=".85 .5" numOctaves="2" seed="5"/>
+  <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.55" result="grain"/>
+  <feComposite in="rough" in2="grain" operator="in"/>
+</filter></svg>
 <header>
   <h1>一起走走</h1>
   <nav role="tablist">
@@ -84,7 +98,7 @@ details > * + * { margin-top: 8px; }
       <div class="row"><button id="play" type="button" class="primary">进入游戏</button><button id="stop" type="button">关闭服务器</button></div>
       <div id="already" class="row" role="status" hidden><p>游戏已经在浏览器中打开，请切换到那个页面。</p><button id="again" type="button">再开一个</button></div>
       <h2>在线玩家</h2>
-      <p id="nobody" class="note">还没有人。进入游戏创建房间后，把 4 位房间码告诉朋友。</p>
+      <p id="nobody" class="note">还没有人。进入游戏点“开始游戏”后，把 4 位房间码告诉朋友。</p>
       <ul id="rooms"></ul>
       <details>
         <summary>朋友打不开？</summary>
@@ -103,7 +117,7 @@ details > * + * { margin-top: 8px; }
       <label for="address">朋友发来的地址或邀请链接</label>
       <div class="row" style="margin-top:4px">
         <input id="address" autocomplete="off" spellcheck="false" placeholder="https://100.64.0.1:3443">
-        <button id="join" type="submit" class="primary" style="flex:none">加入</button>
+        <button id="join" type="submit" class="primary" style="flex:none;margin-left:0">加入</button>
       </div>
     </form>
     <p id="join-error" class="error" role="alert"></p>

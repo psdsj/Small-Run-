@@ -109,7 +109,7 @@ const avatars = new Map<number, { avatar: Avatar; key: string }>();
 
 const input = new Input(canvas, (active) => {
   settings.close(); album.close(active);
-  $('pause').hidden = active || !session;
+  $('pause').hidden = active; // 没进房间时菜单一直开着
   if (!active && session) void album.refresh(); // 菜单上要堆出最新的几张相片
 });
 const settings = createSettings(input), album = createAlbum();
@@ -186,7 +186,7 @@ function showChat(id: number, text: string) {
 }
 let saidTimer = 0;
 
-// ---------- 大厅 ----------
+// ---------- 还没进房间时的菜单：起名字、开始游戏 ----------
 const nameInput = $<HTMLInputElement>('name'), codeInput = $<HTMLInputElement>('code');
 nameInput.value = localStorage.getItem('name') ?? '';
 codeInput.value = params.get('room')?.toUpperCase() ?? '';
@@ -228,14 +228,17 @@ function toLobby(error = '') {
   input.stop();
   settings.close(); album.close(true);
   setView(false, false);
-  $('hud').hidden = $('pause').hidden = true;
+  $('hud').hidden = true;
+  $('pause').hidden = false; $('pause').dataset.mode = 'lobby';
+  void album.refresh();
   if (DEV_TOOLS) dev!.close();
-  $('lobby').hidden = false;
   $('error').textContent = error;
   setBusy(false);
 }
 
-$('create').onclick = () => start(null);
+// 开始游戏：填了朋友的房间码（邀请链接会自动填上）就进那一间，没填就新开一间
+$('create').onclick = () => { const code = codeInput.value.trim(); void start(code.length === 4 ? code : null); };
+void album.refresh(); // 一打开就是菜单，右边要堆出相片
 $('join-form').onsubmit = (e) => {
   e.preventDefault();
   const code = codeInput.value.trim();
@@ -244,7 +247,7 @@ $('join-form').onsubmit = (e) => {
 $('edge-note').hidden = !navigator.userAgent.includes('Edg/');
 $('resume').onclick = () => input.lock();
 canvas.onclick = () => { if (session && !input.active) input.lock(); };
-$('leave').onclick = () => { log('离开房间'); history.replaceState(null, '', location.pathname); toLobby(); };
+$('leave').onclick = () => { log('离开房间'); history.replaceState(null, '', location.pathname); codeInput.value = ''; toLobby(); }; // 房间码清掉，再点“开始游戏”是新开一间
 $('copy').onclick = async () => {
   // 本机或局域网 http 地址换成局域网 https 地址：别人才打得开，也才能用麦克风
   const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
@@ -275,7 +278,7 @@ function onMessage(msg: ServerMsg) {
       history.replaceState(null, '', url);
       codeInput.value = msg.room;
       input.enabled = true;
-      $('lobby').hidden = true;
+      $('pause').dataset.mode = 'room';
       $('hud').hidden = $('pause').hidden = false;
       void album.refresh(); // 浏览器不让锁鼠标时会停在菜单上
       input.lock();

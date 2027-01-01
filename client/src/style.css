@@ -30,16 +30,29 @@ table { border-collapse: collapse; font-size: 14px; width: 100%; }
 th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, th + th { padding-left: 14px; }
 #pause .panel { width: min(560px, 100%); padding: 0; background: none; justify-items: start; } /* 各页直接写在纸上，不另垫面板 */
 #pause .panel > * { width: 100%; }
-#pause .panel > .icon, #settings-reset { width: auto; }
+#pause .panel > .icon, #pause #settings-reset { width: auto; }
 #menu { width: 100%; height: 100%; max-width: 1500px; display: grid; grid-template-columns: 1fr 1fr; gap: 4vmin; align-items: center; }
 /* 导航：只有字，没有按钮的底和框。鼠标移上去（或键盘选中）时，字底下用蜡笔从左到右涂一道 */
 #nav { display: grid; gap: 4px; justify-items: start; }
-#nav button { position: relative; isolation: isolate; padding: 4px 14px; border: 0; border-radius: 0; background: none; font-size: clamp(22px, 3.4vmin, 34px); font-weight: 700; text-align: left; }
-#nav button::before { content: ""; position: absolute; z-index: -1; left: 4px; right: 0; bottom: 12%; height: 48%; background: var(--crayon, #f2b632); filter: url(#crayon); transform: rotate(-1.2deg) scaleX(0); transform-origin: left; transition: transform .22s ease-out; }
-#nav button:hover::before, #nav button:focus-visible::before { transform: rotate(-1.2deg) scaleX(1); }
-#nav button:hover { filter: none; }
-#nav button:focus-visible { outline: none; }
-#resume { --crayon: var(--accent); }
+#nav button, #bindings button, #settings-reset { position: relative; isolation: isolate; border: 0; border-radius: 0; background: none; font-weight: 700; }
+#nav button { padding: 4px 14px; font-size: clamp(22px, 3.4vmin, 34px); text-align: left; }
+#nav button::before, #bindings button::before, #settings-reset::before { content: ""; position: absolute; z-index: -1; left: 4px; right: 0; bottom: 12%; height: 48%; background: var(--crayon, #f2b632); filter: url(#crayon); transform: rotate(-1.2deg) scaleX(0); transform-origin: left; transition: transform .22s ease-out; }
+#nav button:hover::before, #nav button:focus-visible::before, #bindings button:hover::before, #bindings button:focus-visible::before, #settings-reset:hover::before, #settings-reset:focus-visible::before { transform: rotate(-1.2deg) scaleX(1); }
+#nav button:hover, #bindings button:hover, #settings-reset:hover { filter: none; }
+#nav button:focus-visible, #bindings button:focus-visible, #settings-reset:focus-visible { outline: none; }
+#resume, #create { --crayon: var(--accent); }
+#nav button:disabled::before { display: none; }
+#pause[data-mode="lobby"] .room-only, #pause[data-mode="lobby"] #bots, #pause[data-mode="room"] .lobby-only { display: none; }
+/* 还没进房间时排在导航最上面：游戏的名字、自己的名字、开始游戏、朋友的房间码。输入框只有一道底线，不画框 */
+#join-form { display: grid; gap: 4px; justify-items: start; margin-bottom: 14px; }
+#join-form h1 { margin: 0 14px; font-size: clamp(34px, 6.5vmin, 64px); line-height: 1.15; }
+#join-form p { margin: 0 14px; }
+#join-form label { margin: 14px 14px 6px; font-size: 14px; }
+#nav input { width: 12em; padding: 4px 2px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: none; font-size: 20px; }
+#nav input:focus-visible { outline: none; border-bottom-color: var(--accent); box-shadow: 0 2px 0 var(--accent); }
+#nav .join { margin-left: 14px; align-items: baseline; }
+#nav .join input { width: 5.5em; }
+#nav .join button { font-size: 20px; }
 #leave { --crayon: #d9695f; }
 #mic-note { padding: 8px 14px; max-width: 30em; }
 @media (max-width: 760px) { #menu { grid-template-columns: 1fr; height: auto; } }
@@ -47,11 +60,22 @@ th { text-align: left; font-weight: 600; } td, th { padding: 2px 0; } td + td, t
 
 #settings .row, #bindings > div { display: flex; gap: 8px; align-items: center; }
 #settings .row { justify-content: space-between; }
-#sensitivity { padding: 0; border: 0; background: none; accent-color: var(--accent); }
-#bindings { display: grid; gap: 4px; font-size: 14px; }
+/* 滑块整个是蜡笔画的：一道深色的线，拨过的一段涂黄，拨到哪儿点一个橙红的圆点。--at 是 0–1 的位置，由 settings.ts 写入 */
+#sensitivity { --dot: 22px; --mark: calc(var(--at, 0) * (100% - var(--dot)) + var(--dot) / 2); appearance: none; -webkit-appearance: none; height: 30px; padding: 0; border: 0; background: none; cursor: pointer; filter: url(#crayon); }
+#sensitivity::-webkit-slider-runnable-track { height: 14px; background: linear-gradient(var(--ink), var(--ink)) center / 100% 4px no-repeat, linear-gradient(to right, #f2b632 var(--mark), transparent 0); }
+#sensitivity::-moz-range-track { height: 14px; background: linear-gradient(var(--ink), var(--ink)) center / 100% 4px no-repeat, linear-gradient(to right, #f2b632 var(--mark), transparent 0); }
+#sensitivity::-webkit-slider-thumb { -webkit-appearance: none; width: var(--dot); height: var(--dot); margin-top: -4px; border: 0; border-radius: 50%; background: var(--accent); }
+#sensitivity::-moz-range-thumb { width: var(--dot); height: var(--dot); border: 0; border-radius: 50%; background: var(--accent); }
+#sensitivity:hover, #sensitivity:focus-visible { --dot: 26px; outline: none; }
+#sensitivity:hover::-webkit-slider-thumb, #sensitivity:focus-visible::-webkit-slider-thumb { margin-top: -6px; }
+#settings label, #settings .row { font-size: 16px; }
+#bindings { display: grid; gap: 2px; font-size: 15px; }
 #bindings span { flex: 1; }
-#bindings button { min-width: 104px; padding: 3px 10px; border-width: 1px; border-radius: 8px; }
-#bindings .waiting { background: var(--accent); border-color: var(--accent); color: #fff; }
+#bindings > div { border-bottom: 1px dashed #26303a2e; } /* 名字和键离得远，虚线帮眼睛对上行 */
+/* 键位：只有键名，鼠标移上去涂黄；正在等新键的那一个一直涂着橙红 */
+#bindings button { min-width: 104px; padding: 3px 10px; font-size: 15px; text-align: center; }
+#settings-reset { justify-self: start; margin-left: -14px; padding: 4px 14px; font-size: 22px; }
+#bindings .waiting::before { --crayon: var(--accent); transform: rotate(-1.2deg) scaleX(1); }
 
 /* 相册的列表和放大两个画面：和菜单一样直接摆在纸上，不垫底板 */
 #album { width: min(1100px, 100%); display: grid; gap: 18px; justify-items: start; }

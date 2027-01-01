@@ -13,6 +13,7 @@ export function createSettings(input: Input) {
     const min = Number(slider.min), max = Number(slider.max);
     input.sensitivity = value > 0 ? Math.max(min, Math.min(max, value)) : 1;
     slider.value = String(input.sensitivity);
+    slider.style.setProperty('--at', String((input.sensitivity - min) / (max - min))); // 涂黄的那一段画到这里
     $('sensitivity-value').textContent = input.sensitivity.toFixed(2);
   }
   function showKeys() {

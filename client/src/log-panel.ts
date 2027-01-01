@@ -1,4 +1,4 @@
-// 日志按钮和日志面板（仅 DEV_TOOLS）。挂在 body 上、排在大厅和菜单后面，所以在哪个界面都点得到；走动时按住左 Alt 呼出光标来点。
+// 日志按钮和日志面板（仅 DEV_TOOLS）。挂在 body 上、排在菜单后面，所以在哪个界面都点得到；走动时按住左 Alt 呼出光标来点。
 import { captureLogs, entries, type LogEntry, type LogLevel, MAX_ENTRIES, onLog } from './log.ts';
 
 const LEVELS: [LogLevel, string][] = [['log', '日志'], ['warning', '警告'], ['error', '错误']];
